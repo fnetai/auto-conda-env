@@ -2,13 +2,13 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import semver from "semver";
 
 const baseDir = join(homedir(), ".auto_conda_envs");
 
 export default async (args) => {
-  const { pythonVersion, packages, defaultChannel = "conda-forge" } = args;
+  const { pythonVersion, packages, defaultChannel = "conda-forge", strictChannelMatch = false } = args;
 
   if (!pythonVersion || !Array.isArray(packages)) {
     throw new Error("Invalid arguments: 'pythonVersion' and 'packages' are required.");
@@ -28,28 +28,26 @@ export default async (args) => {
         .map((dirent) => join(pythonVersionDir, dirent.name));
 
       for (const envDir of envDirs) {
-        const metadataPath = join(envDir, "metadata.json");
-        if (existsSync(metadataPath)) {
-          const metadata = JSON.parse(readFileSync(metadataPath, "utf-8"));
-          const { pythonVersion: envPythonVersion, packages: envPackages } = metadata;
+        try {
+          const envPackages = await getInstalledPackages(envDir);
 
-          // Sadece kullanıcı tarafından talep edilen paketleri kontrol et
           const isSubset = requestedPackages.every((reqPkg) => {
-            const matchingPkg = envPackages.find(
-              (pkg) =>
+            const matchingPkg = envPackages.find((pkg) => {
+              const channelMatches = strictChannelMatch ? pkg.channel === reqPkg.channel : true;
+              return (
                 pkg.name === reqPkg.name &&
-                // pkg.channel === reqPkg.channel &&
+                channelMatches &&
                 semver.satisfies(pkg.version, reqPkg.version)
-            );
+              );
+            });
             return Boolean(matchingPkg);
           });
 
-          if (envPythonVersion === pythonVersion && isSubset) {
+          if (isSubset) {
             console.log(`Using existing environment at ${envDir}`);
             return envDir;
           }
-        }
-        else {
+        } catch (error) {
           console.log(`Removing failed environment at ${envDir}`);
           rmSync(envDir, { recursive: true, force: true });
         }
@@ -60,10 +58,10 @@ export default async (args) => {
   const envHash = createHash("sha256")
     .update(
       pythonVersion +
-      requestedPackages
-        .map((pkg) => `${pkg.name}@${pkg.version || "*"}@${pkg.channel}`)
-        .sort()
-        .join(",")
+        requestedPackages
+          .map((pkg) => `${pkg.name}@${pkg.version || "*"}@${pkg.channel}`)
+          .sort()
+          .join(",")
     )
     .digest("hex")
     .substring(0, 12);
@@ -76,9 +74,7 @@ export default async (args) => {
   mkdirSync(envDir, { recursive: true });
 
   const packageList = requestedPackages
-    .map((pkg) => {
-      return `${pkg.name}${pkg.version !== "*" ? `=${pkg.version.replace(/,/g, " ")}` : ""}`;
-    })
+    .map((pkg) => `${pkg.name}${pkg.version !== "*" ? `=${pkg.version.replace(/,/g, " ")}` : ""}`)
     .join(" ");
 
   const channels = [...new Set(requestedPackages.map((pkg) => pkg.channel || defaultChannel))];
@@ -89,12 +85,6 @@ export default async (args) => {
 
   try {
     await runCommand(condaCreateCmd);
-    const metadata = {
-      pythonVersion,
-      packages: await getInstalledPackages(envDir),
-    };
-    writeFileSync(join(envDir, "metadata.json"), JSON.stringify(metadata, null, 2), "utf-8");
-
     return envDir;
   } catch (error) {
     console.error(`Failed to create the environment: ${error.message}`);
