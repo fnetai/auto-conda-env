@@ -33,23 +33,23 @@ export default async (args) => {
           const metadata = JSON.parse(readFileSync(metadataPath, "utf-8"));
           const { pythonVersion: envPythonVersion, packages: envPackages } = metadata;
 
-          if (envPythonVersion === pythonVersion) {
-            const isSubset = requestedPackages.every((reqPkg) => {
-              const matchingPkg = envPackages.find(
-                (pkg) =>
-                  pkg.name === reqPkg.name &&
-                  pkg.channel === reqPkg.channel &&
-                  semver.satisfies(pkg.version, reqPkg.version)
-              );
-              return Boolean(matchingPkg);
-            });
+          // Sadece kullanıcı tarafından talep edilen paketleri kontrol et
+          const isSubset = requestedPackages.every((reqPkg) => {
+            const matchingPkg = envPackages.find(
+              (pkg) =>
+                pkg.name === reqPkg.name &&
+                // pkg.channel === reqPkg.channel &&
+                semver.satisfies(pkg.version, reqPkg.version)
+            );
+            return Boolean(matchingPkg);
+          });
 
-            if (isSubset) {
-              console.log(`Using existing environment at ${envDir}`);
-              return envDir;
-            }
+          if (envPythonVersion === pythonVersion && isSubset) {
+            console.log(`Using existing environment at ${envDir}`);
+            return envDir;
           }
-        } else {
+        }
+        else {
           console.log(`Removing failed environment at ${envDir}`);
           rmSync(envDir, { recursive: true, force: true });
         }
@@ -60,10 +60,10 @@ export default async (args) => {
   const envHash = createHash("sha256")
     .update(
       pythonVersion +
-        requestedPackages
-          .map((pkg) => `${pkg.name}@${pkg.version || "*"}@${pkg.channel}`)
-          .sort()
-          .join(",")
+      requestedPackages
+        .map((pkg) => `${pkg.name}@${pkg.version || "*"}@${pkg.channel}`)
+        .sort()
+        .join(",")
     )
     .digest("hex")
     .substring(0, 12);
