@@ -1,0 +1,8 @@
+name: auto-conda-env
+
+input: g::file://./fnet/input.yaml
+
+features:
+  app: false
+  iife: false
+  s::cli.fargs.default: "dev"

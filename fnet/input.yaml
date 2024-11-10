@@ -1,0 +1,31 @@
+$schema: "https://json-schema.org/draft/2020-12/schema"
+type: object
+properties:
+  pythonVersion:
+    type: string
+    description: The desired Python version (e.g., "3.9").
+  packages:
+    type: array
+    description: List of packages with optional versions and channels.
+    items:
+      type: object
+      properties:
+        name:
+          type: string
+          description: Name of the package.
+        version:
+          type: string
+          description: Optional version of the package.
+          default: "*"
+        channel:
+          type: string
+          description: Optional channel for the package.
+      required: 
+        - name
+  defaultChannel:
+    type: string
+    description: Default channel if no channel is specified for a package.
+    default: "conda-forge"
+required:
+  - pythonVersion
+  - packages
