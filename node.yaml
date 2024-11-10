@@ -2,6 +2,9 @@ name: auto-conda-env
 
 input: g::file://./fnet/input.yaml
 
+ai::name: "@fnet/auto-conda-env"
+s::repo.url: https://gitlab.com/fnetai/auto-conda-env.git
+
 features:
   app: false
   iife: false
