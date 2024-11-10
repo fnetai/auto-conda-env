@@ -36,10 +36,10 @@ export default async (args) => {
     const envDirs = readdirSync(pythonVersionDir, { withFileTypes: true })
       .filter((dirent) => dirent.isDirectory())
       .map((dirent) => join(pythonVersionDir, dirent.name));
-  
+
     for (const envDir of envDirs) {
       const metadataPath = join(envDir, "metadata.json");
-  
+
       // Check if metadata.json exists and is valid.
       let metadata;
       try {
@@ -48,7 +48,7 @@ export default async (args) => {
           rmSync(envDir, { recursive: true, force: true });
           continue; // Skip to the next environment.
         }
-  
+
         metadata = JSON.parse(readFileSync(metadataPath, "utf-8"));
       } catch (error) {
         console.log(`Failed to read metadata for environment at ${envDir}: ${error.message}`);
@@ -56,9 +56,9 @@ export default async (args) => {
         rmSync(envDir, { recursive: true, force: true });
         continue; // Skip to the next environment.
       }
-  
+
       const { installedPackages: envPackages } = metadata;
-  
+
       // Subset check: Match requested packages with installed packages.
       const isSubset = requestedPackages.every((reqPkg) => {
         const matchingPkg = envPackages.find((pkg) => {
@@ -71,22 +71,22 @@ export default async (args) => {
         });
         return Boolean(matchingPkg);
       });
-  
+
       if (isSubset) {
         console.log(`Using existing environment at ${envDir}`);
-        return envDir;
+        return environment({ envDir });
       }
     }
   }
-  
+
 
   const envHash = createHash("sha256")
     .update(
       pythonVersion +
-        requestedPackages
-          .map((pkg) => `${pkg.name}@${pkg.version || "*"}@${pkg.channel}`)
-          .sort()
-          .join(",")
+      requestedPackages
+        .map((pkg) => `${pkg.name}@${pkg.version || "*"}@${pkg.channel}`)
+        .sort()
+        .join(",")
     )
     .digest("hex")
     .substring(0, 12);
@@ -121,7 +121,7 @@ export default async (args) => {
     };
     writeFileSync(join(envDir, "metadata.json"), JSON.stringify(metadata, null, 2), "utf-8");
 
-    return envDir;
+    return environment({ envDir });
   } catch (error) {
     console.error(`Failed to create the environment: ${error.message}`);
     rmSync(envDir, { recursive: true, force: true });
@@ -175,4 +175,11 @@ async function getInstalledPackages(envDir) {
       }
     });
   });
+}
+
+function environment({ envDir }) {
+  return {
+    envDir,
+    activateCmd: `conda activate ${envDir}`,
+  }
 }
