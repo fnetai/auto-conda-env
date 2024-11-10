@@ -2,11 +2,21 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import semver from "semver";
 
 const baseDir = join(homedir(), ".auto_conda_envs");
 
+/**
+ * Manages Conda environments dynamically. Reuses existing environments if the requested packages match.
+ *
+ * @param {Object} args - Input arguments for environment creation.
+ * @param {string} args.pythonVersion - The desired Python version (e.g., "3.9").
+ * @param {Array} args.packages - List of packages with names, versions, and channels.
+ * @param {string} [args.defaultChannel="conda-forge"] - Default channel for packages if not specified.
+ * @param {boolean} [args.strictChannelMatch=false] - Whether to enforce strict channel matching.
+ * @returns {Promise<string>} - Path to the created or existing environment.
+ */
 export default async (args) => {
   const { pythonVersion, packages, defaultChannel = "conda-forge", strictChannelMatch = false } = args;
 
@@ -20,40 +30,55 @@ export default async (args) => {
     channel: pkg.channel || defaultChannel,
   }));
 
-  if (existsSync(baseDir)) {
-    const pythonVersionDir = join(baseDir, `python-${pythonVersion}`);
-    if (existsSync(pythonVersionDir)) {
-      const envDirs = readdirSync(pythonVersionDir, { withFileTypes: true })
-        .filter((dirent) => dirent.isDirectory())
-        .map((dirent) => join(pythonVersionDir, dirent.name));
+  const pythonVersionDir = join(baseDir, `python-${pythonVersion}`);
 
-      for (const envDir of envDirs) {
-        try {
-          const envPackages = await getInstalledPackages(envDir);
-
-          const isSubset = requestedPackages.every((reqPkg) => {
-            const matchingPkg = envPackages.find((pkg) => {
-              const channelMatches = strictChannelMatch ? pkg.channel === reqPkg.channel : true;
-              return (
-                pkg.name === reqPkg.name &&
-                channelMatches &&
-                semver.satisfies(pkg.version, reqPkg.version)
-              );
-            });
-            return Boolean(matchingPkg);
-          });
-
-          if (isSubset) {
-            console.log(`Using existing environment at ${envDir}`);
-            return envDir;
-          }
-        } catch (error) {
+  if (existsSync(pythonVersionDir)) {
+    const envDirs = readdirSync(pythonVersionDir, { withFileTypes: true })
+      .filter((dirent) => dirent.isDirectory())
+      .map((dirent) => join(pythonVersionDir, dirent.name));
+  
+    for (const envDir of envDirs) {
+      const metadataPath = join(envDir, "metadata.json");
+  
+      // Check if metadata.json exists and is valid.
+      let metadata;
+      try {
+        if (!existsSync(metadataPath)) {
           console.log(`Removing failed environment at ${envDir}`);
           rmSync(envDir, { recursive: true, force: true });
+          continue; // Skip to the next environment.
         }
+  
+        metadata = JSON.parse(readFileSync(metadataPath, "utf-8"));
+      } catch (error) {
+        console.log(`Failed to read metadata for environment at ${envDir}: ${error.message}`);
+        console.log(`Removing corrupted environment at ${envDir}`);
+        rmSync(envDir, { recursive: true, force: true });
+        continue; // Skip to the next environment.
+      }
+  
+      const { installedPackages: envPackages } = metadata;
+  
+      // Subset check: Match requested packages with installed packages.
+      const isSubset = requestedPackages.every((reqPkg) => {
+        const matchingPkg = envPackages.find((pkg) => {
+          const channelMatches = strictChannelMatch ? pkg.channel === reqPkg.channel : true;
+          return (
+            pkg.name === reqPkg.name &&
+            channelMatches &&
+            semver.satisfies(pkg.version, reqPkg.version)
+          );
+        });
+        return Boolean(matchingPkg);
+      });
+  
+      if (isSubset) {
+        console.log(`Using existing environment at ${envDir}`);
+        return envDir;
       }
     }
   }
+  
 
   const envHash = createHash("sha256")
     .update(
@@ -66,7 +91,7 @@ export default async (args) => {
     .digest("hex")
     .substring(0, 12);
 
-  const envDir = join(baseDir, `python-${pythonVersion}`, envHash);
+  const envDir = join(pythonVersionDir, envHash);
 
   if (!existsSync(baseDir)) {
     mkdirSync(baseDir, { recursive: true });
@@ -85,6 +110,17 @@ export default async (args) => {
 
   try {
     await runCommand(condaCreateCmd);
+
+    const metadata = {
+      createdAt: new Date().toISOString(),
+      pythonVersion,
+      requestedPackages,
+      defaultChannel,
+      envHash,
+      installedPackages: await getInstalledPackages(envDir),
+    };
+    writeFileSync(join(envDir, "metadata.json"), JSON.stringify(metadata, null, 2), "utf-8");
+
     return envDir;
   } catch (error) {
     console.error(`Failed to create the environment: ${error.message}`);
