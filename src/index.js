@@ -1,5 +1,4 @@
-import { exec } from "node:child_process";
-import { promisify } from "node:util";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -9,8 +8,6 @@ import semver from "semver";
 const baseDir = join(homedir(), ".auto_conda_envs");
 
 export default async (args) => {
-  const execAsync = promisify(exec);
-
   const { pythonVersion, packages, defaultChannel = "conda-forge" } = args;
 
   if (!pythonVersion || !Array.isArray(packages)) {
@@ -91,10 +88,7 @@ export default async (args) => {
   const condaCreateCmd = `conda create -y -p ${envDir} ${channelOptions} python=${pythonVersion} ${packageList}`;
 
   try {
-    const { stdout, stderr } = await execAsync(condaCreateCmd);
-    console.log(stdout);
-    if (stderr) console.error(stderr);
-
+    await runCommand(condaCreateCmd);
     const metadata = {
       pythonVersion,
       packages: await getInstalledPackages(envDir),
@@ -109,20 +103,50 @@ export default async (args) => {
   }
 };
 
+async function runCommand(command) {
+  return new Promise((resolve, reject) => {
+    const [cmd, ...args] = command.split(" ");
+    const process = spawn(cmd, args, { stdio: "inherit", shell: true });
+
+    process.on("close", (code) => {
+      if (code === 0) {
+        resolve();
+      } else {
+        reject(new Error(`Command failed with exit code ${code}`));
+      }
+    });
+  });
+}
+
 async function getInstalledPackages(envDir) {
-  const execAsync = promisify(exec);
   const condaListCmd = `conda list -p ${envDir} --json`;
 
-  try {
-    const { stdout } = await execAsync(condaListCmd);
-    const packages = JSON.parse(stdout);
-    return packages.map((pkg) => ({
-      name: pkg.name,
-      version: pkg.version,
-      channel: pkg.channel || "unknown",
-    }));
-  } catch (error) {
-    console.error(`Failed to retrieve package list: ${error.message}`);
-    return [];
-  }
+  return new Promise((resolve, reject) => {
+    const [cmd, ...args] = condaListCmd.split(" ");
+    const process = spawn(cmd, args, { shell: true, stdio: "pipe" });
+
+    let stdout = "";
+    process.stdout.on("data", (data) => {
+      stdout += data.toString();
+    });
+
+    process.on("close", (code) => {
+      if (code === 0) {
+        try {
+          const packages = JSON.parse(stdout);
+          resolve(
+            packages.map((pkg) => ({
+              name: pkg.name,
+              version: pkg.version,
+              channel: pkg.channel || "unknown",
+            }))
+          );
+        } catch (error) {
+          reject(new Error("Failed to parse package list."));
+        }
+      } else {
+        reject(new Error(`Command failed with exit code ${code}`));
+      }
+    });
+  });
 }
