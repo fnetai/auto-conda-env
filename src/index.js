@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import semver from "semver";
+import fnetShellFlow from "@fnet/shell-flow";
 
 const baseDir = join(homedir(), ".auto_conda_envs");
 
@@ -106,7 +107,8 @@ export default async (args) => {
   const condaCreateCmd = `conda create -y -p ${envDir} ${channelOptions} python=${pythonVersion} ${packageList}`;
 
   try {
-    await runCommand(condaCreateCmd);
+    // await runCommand(condaCreateCmd);
+    await fnetShellFlow({ commands: [condaCreateCmd] });
 
     const metadata = {
       createdAt: new Date().toISOString(),
