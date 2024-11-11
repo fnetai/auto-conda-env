@@ -2,90 +2,99 @@
 
 ## Overview
 
-The `@fnet/auto-conda-env` library provides a convenient way to manage Conda environments dynamically. It facilitates the creation and reuse of Conda environments based on specified Python versions and packages, optimizing resource usage by preventing redundant environment creation. This makes it particularly useful for scenarios where environments need to be spun up quickly with specific package configurations.
+The `@fnet/auto-conda-env` library offers developers a streamlined way to manage Conda environments dynamically within their applications. It simplifies the creation and reuse of environments by automatically managing package dependencies and Python versions. Developers can specify desired packages and Python versions, and the library will either create a new environment or reuse an existing one that matches the requirements, optimizing resource usage and reducing setup time.
 
 ## Installation
 
-To install the `@fnet/auto-conda-env` library, use either npm or yarn:
+To install the `@fnet/auto-conda-env` library, you can use npm or yarn. Here are the installation commands:
 
 ```bash
 npm install @fnet/auto-conda-env
 ```
-
 or
-
 ```bash
 yarn add @fnet/auto-conda-env
 ```
 
 ## Usage
 
-This library offers a straightforward API to manage Conda environments. Use the primary function to create or retrieve an existing environment that matches the specified criteria.
+To begin using this library, import the default function and provide the required parameters. Here’s a straightforward example:
 
 ```javascript
-import manageCondaEnvironment from '@fnet/auto-conda-env';
+import autoCondaEnv from '@fnet/auto-conda-env';
 
-// Define environment requirements
-const envArgs = {
-  pythonVersion: "3.9",
-  packages: [
-    { name: "numpy", version: "^1.21.0", channel: "conda-forge" },
-    { name: "pandas", version: "^1.3.0" },
-  ],
-  defaultChannel: "conda-forge",
-  strictChannelMatch: false,
-};
+async function setupEnvironment() {
+  try {
+    const envDetails = await autoCondaEnv({
+      pythonVersion: "3.9",
+      packages: [
+        { name: 'numpy', version: '^1.21' },
+        { name: 'pandas', version: '^1.3' }
+      ],
+      defaultChannel: 'conda-forge',
+      strictChannelMatch: false,
+    });
 
-// Create or reuse a matching Conda environment
-manageCondaEnvironment(envArgs)
-  .then((envPath) => {
-    console.log(`Environment is ready at: ${envPath}`);
-  })
-  .catch((error) => {
-    console.error(`Failed to manage environment: ${error.message}`);
-  });
+    console.log(`Environment directory: ${envDetails.envDir}`);
+    // Use the environment's Python interpreter
+    const output = await envDetails.runCode('print("Hello from Conda!")');
+    console.log(output);
+  } catch (error) {
+    console.error('Failed to setup environment:', error.message);
+  }
+}
+
+setupEnvironment();
 ```
 
 ## Examples
 
-Here are some examples demonstrating the core functionality of the library:
+### Basic Example
 
-### Example 1: Basic Environment Creation
-
-Request a basic environment with specified Python version and packages:
+Create and use an environment with specified Python version and packages:
 
 ```javascript
-manageCondaEnvironment({
-  pythonVersion: "3.8",
-  packages: [
-    { name: "scipy", version: "1.6.0" }
-  ]
-}).then(envPath => {
-  console.log(`Environment created or found at: ${envPath}`);
-}).catch(err => {
-  console.error(err);
-});
+import autoCondaEnv from '@fnet/auto-conda-env';
+
+async function basicUsage() {
+  const environment = await autoCondaEnv({
+    pythonVersion: "3.7",
+    packages: [{ name: 'flask', version: '^2.0' }]
+  });
+
+  console.log(`Environment is set up at: ${environment.envDir}`);
+  const result = await environment.runCode('import flask; print(flask.__version__)');
+  console.log(`Flask version: ${result}`);
+}
+
+basicUsage();
 ```
 
-### Example 2: Using Custom Channels
+### Running a Python Script
 
-Specify custom channels for package installations:
+Execute a Python script using the Conda environment:
 
 ```javascript
-manageCondaEnvironment({
-  pythonVersion: "3.8",
-  packages: [
-    { name: "matplotlib", version: ">=3.4.0", channel: "conda-forge" },
-    { name: "requests", version: "^2.25.0" }
-  ],
-  defaultChannel: "defaults" // Optional: Default is "conda-forge"
-}).then(envPath => {
-  console.log(`Custom channel environment at: ${envPath}`);
-}).catch(err => {
-  console.error(err);
-});
+import autoCondaEnv from '@fnet/auto-conda-env';
+import { writeFileSync } from 'fs';
+import { join } from 'path';
+
+async function runPythonScript() {
+  const environment = await autoCondaEnv({
+    pythonVersion: "3.8",
+    packages: [{ name: 'matplotlib' }]
+  });
+
+  const scriptPath = join(environment.envDir, 'script.py');
+  writeFileSync(scriptPath, 'import matplotlib; print("Matplotlib installed")');
+
+  const output = await environment.runFile(scriptPath);
+  console.log(output);
+}
+
+runPythonScript();
 ```
 
 ## Acknowledgement
 
-This library leverages Conda to manage environments. Conda is a popular open-source package, and environment management system widely used in data science and Python development.
+The `@fnet/auto-conda-env` library leverages `node:child_process` and `node:crypto` modules for process and cryptographic operations. Additionally, `semver` is used for semantic versioning, ensuring flexible package management.

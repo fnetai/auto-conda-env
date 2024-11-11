@@ -15,7 +15,7 @@ const baseDir = join(homedir(), ".auto_conda_envs");
  * @param {Array} args.packages - List of packages with names, versions, and channels.
  * @param {string} [args.defaultChannel="conda-forge"] - Default channel for packages if not specified.
  * @param {boolean} [args.strictChannelMatch=false] - Whether to enforce strict channel matching.
- * @returns {Promise<string>} - Path to the created or existing environment.
+ * @returns {Promise<Object>} - Object containing environment details and utility functions.
  */
 export default async (args) => {
   const { pythonVersion, packages, defaultChannel = "conda-forge", strictChannelMatch = false } = args;
@@ -40,13 +40,12 @@ export default async (args) => {
     for (const envDir of envDirs) {
       const metadataPath = join(envDir, "metadata.json");
 
-      // Check if metadata.json exists and is valid.
       let metadata;
       try {
         if (!existsSync(metadataPath)) {
           console.log(`Removing failed environment at ${envDir}`);
           rmSync(envDir, { recursive: true, force: true });
-          continue; // Skip to the next environment.
+          continue;
         }
 
         metadata = JSON.parse(readFileSync(metadataPath, "utf-8"));
@@ -54,12 +53,11 @@ export default async (args) => {
         console.log(`Failed to read metadata for environment at ${envDir}: ${error.message}`);
         console.log(`Removing corrupted environment at ${envDir}`);
         rmSync(envDir, { recursive: true, force: true });
-        continue; // Skip to the next environment.
+        continue;
       }
 
       const { installedPackages: envPackages } = metadata;
 
-      // Subset check: Match requested packages with installed packages.
       const isSubset = requestedPackages.every((reqPkg) => {
         const matchingPkg = envPackages.find((pkg) => {
           const channelMatches = strictChannelMatch ? pkg.channel === reqPkg.channel : true;
@@ -78,7 +76,6 @@ export default async (args) => {
       }
     }
   }
-
 
   const envHash = createHash("sha256")
     .update(
@@ -129,16 +126,26 @@ export default async (args) => {
   }
 };
 
-async function runCommand(command) {
+async function runCommand(command, options = {}) {
   return new Promise((resolve, reject) => {
-    const [cmd, ...args] = command.split(" ");
-    const process = spawn(cmd, args, { stdio: "inherit", shell: true });
+    const process = spawn(command, { ...options, shell: true });
+
+    let stdout = "";
+    let stderr = "";
+
+    process.stdout.on("data", (data) => {
+      stdout += data.toString();
+    });
+
+    process.stderr.on("data", (data) => {
+      stderr += data.toString();
+    });
 
     process.on("close", (code) => {
       if (code === 0) {
-        resolve();
+        resolve(stdout.trim());
       } else {
-        reject(new Error(`Command failed with exit code ${code}`));
+        reject(new Error(stderr.trim()));
       }
     });
   });
@@ -180,18 +187,23 @@ async function getInstalledPackages(envDir) {
 function environment({ envDir }) {
   return {
     envDir,
-    activateCmd: `conda activate ${envDir}`,
-    runFile: async (filePath) => {
+    pythonBin: join(envDir, "bin", "python"),
+    pipBin: join(envDir, "bin", "pip"),
+    runFile: async (filePath, options = {}) => {
       const pythonCmd = join(envDir, "bin", "python");
       const cmd = `${pythonCmd} ${filePath}`;
-      return runCommand(cmd);
+      return runCommand(cmd, options);
     },
-    runCode: async (code) => {
+    runCode: async (code, options = {}) => {
       const pythonCmd = join(envDir, "bin", "python");
-      const tempScriptPath = join(envDir, "temp_script.py");
+      const tempScriptPath = join("/tmp", `temp_script_${Date.now()}.py`);
       writeFileSync(tempScriptPath, code, "utf-8");
-      const cmd = `${pythonCmd} ${tempScriptPath}`;
-      return runCommand(cmd);
+      try {
+        const cmd = `${pythonCmd} ${tempScriptPath}`;
+        return await runCommand(cmd, options);
+      } finally {
+        rmSync(tempScriptPath, { force: true });
+      }
     },
   };
 }
