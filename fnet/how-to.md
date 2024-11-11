@@ -1,18 +1,18 @@
-# Developer Guide for `@fnet/auto-conda-env`
+# @fnet/auto-conda-env Developer Guide
 
 ## Overview
 
-`@fnet/auto-conda-env` is a Node.js library that helps developers manage Conda environments more efficiently. The library automates the creation, reuse, and management of Conda environments based on specified Python versions and package dependencies. Its main feature is the ability to dynamically reuse existing environments if the requested specifications match, reducing overhead and improving performance in Python-based projects.
+The `@fnet/auto-conda-env` library facilitates the dynamic management of Conda environments, optimizing the reuse of existing environments based on package requirements. Developers can specify Python versions and package dependencies to automatically handle the creation and management of the appropriate Conda environments. This library ensures that configurations are maintained efficiently, by checking for existing environments with matching specifications before creating new ones.
 
 ## Installation
 
-To install the library, use either npm or yarn:
+To use `@fnet/auto-conda-env` in your project, install it via npm or yarn:
 
 ```bash
 npm install @fnet/auto-conda-env
 ```
 
-or
+Or using Yarn:
 
 ```bash
 yarn add @fnet/auto-conda-env
@@ -20,77 +20,86 @@ yarn add @fnet/auto-conda-env
 
 ## Usage
 
-Below is a practical guide on how you can use `@fnet/auto-conda-env` to manage Conda environments in your Node.js application.
+The main function provided by the library allows you to create or reuse a Conda environment based on specified parameters, which include the Python version and required packages.
 
-### Creating or Reusing a Conda Environment
+### Basic Usage
 
-The main functionality is exposed through a function that you call with your desired specifications for a Conda environment. Here is how you can use it to either create a new environment or reuse an existing one.
+Here is a simple example demonstrating how to utilize the library:
 
 ```javascript
 import autoCondaEnv from '@fnet/auto-conda-env';
 
-async function manageEnvironment() {
-  const pythonVersion = "3.9";
-  const packages = [
-    {name: "numpy", version: "1.21.2"},
-    {name: "pandas", version: "1.3.3"}
-  ];
-
+(async () => {
   try {
     const env = await autoCondaEnv({
-      pythonVersion,
-      packages,
-      defaultChannel: "conda-forge",
-      strictChannelMatch: false
+      pythonVersion: '3.8',
+      packages: [
+        { name: 'numpy', version: '>=1.21.0' },
+        { name: 'pandas', channel: 'conda-forge' }
+      ]
     });
 
-    // Use the environment's Python and Pip binaries
-    console.log(`Python binary located at: ${env.pythonBin}`);
-    console.log(`Pip binary located at: ${env.pipBin}`);
+    console.log(`Environment created at: ${env.envDir}`);
 
-    // Run a Python script
+    // Execute a Python file within the created environment
     await env.runFile('path/to/script.py');
-  } catch (error) {
-    console.error("Error managing Conda environment:", error);
-  }
-}
 
-manageEnvironment();
+    // Execute Python code directly
+    await env.runCode('print("Hello, Conda!")');
+  } catch (error) {
+    console.error(`Error managing environment: ${error.message}`);
+  }
+})();
 ```
+
+### Handling Errors
+
+The library will throw errors if the environment setup fails. Using try-catch blocks is recommended to handle any potential issues.
 
 ## Examples
 
-### Running Inline Python Code
+Below are some example snippets showing different ways to use the library.
 
-You can execute Python code directly using the environment:
+### Creating an Environment with Multiple Channels
 
 ```javascript
-async function executePythonCode(env) {
-  const code = `
-print("Hello from Python!")
-import numpy as np
-print(np.__version__)
-`;
+import autoCondaEnv from '@fnet/auto-conda-env';
 
-  try {
-    const output = await env.runCode(code);
-    console.log("Python Code Output:", output);
-  } catch (error) {
-    console.error("Error executing Python code:", error);
-  }
-}
+(async () => {
+  const env = await autoCondaEnv({
+    pythonVersion: '3.9',
+    packages: [
+      { name: 'scipy', version: '^1.6.0', channel: 'default' },
+      { name: 'matplotlib', channel: 'conda-forge' }
+    ],
+    strictChannelMatch: true
+  });
 
-// Assume 'env' is an environment object obtained from autoCondaEnv
-executePythonCode(env);
+  console.log(`Environment with specified channels created at: ${env.envDir}`);
+})();
 ```
 
-### Managing Environment Metadata and Cleanup
+### Running Python Code in the Environment
 
-The library automatically handles metadata and environment cleanup tasks:
+```javascript
+import autoCondaEnv from '@fnet/auto-conda-env';
 
-- **Metadata**: After creating or reusing an environment, metadata about the installed packages is stored, allowing for efficient reuse.
-- **Cleanup**: Environments with incomplete installations or errors during creation are automatically removed.
+(async () => {
+  const env = await autoCondaEnv({
+    pythonVersion: '3.7',
+    packages: [
+      { name: 'requests', version: '>=2.25.1' }
+    ]
+  });
+
+  await env.runCode(`
+    import requests
+    response = requests.get('https://api.example.com/data')
+    print(response.status_code)
+  `);
+})();
+```
 
 ## Acknowledgement
 
-While no specific contributors or external libraries need special mention for using this library, it is built on top of the robust Conda package manager, which handles the actual environment and package management tasks internally.
+This library builds on top of various tools and methodologies developed by the open-source community. Special thanks to contributors for maintaining the packages that this library relies on.

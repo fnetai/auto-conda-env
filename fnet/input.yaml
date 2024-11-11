@@ -3,29 +3,31 @@ type: object
 properties:
   pythonVersion:
     type: string
-    description: Desired Python version (e.g., "3.9")
+    description: "Desired Python version."
   packages:
     type: array
-    description: List of packages with names, versions, and channels
+    description: "Array of package definitions (name, version, channel)."
     items:
       type: object
       properties:
         name:
           type: string
-          description: Package name
+          description: "Name of the package."
         version:
           type: string
-          description: Package version
+          description: "Version of the package."
         channel:
           type: string
-          description: Package channel
+          description: "Channel of the package."
+      required:
+        - name
   defaultChannel:
     type: string
-    description: Default channel for packages if not specified
+    description: "Default channel for unspecified packages."
     default: "conda-forge"
   strictChannelMatch:
     type: boolean
-    description: Whether to enforce strict channel matching
+    description: "Strict channel matching for packages."
     default: false
 required:
   - pythonVersion
