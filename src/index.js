@@ -181,5 +181,17 @@ function environment({ envDir }) {
   return {
     envDir,
     activateCmd: `conda activate ${envDir}`,
-  }
+    runFile: async (filePath) => {
+      const pythonCmd = join(envDir, "bin", "python");
+      const cmd = `${pythonCmd} ${filePath}`;
+      return runCommand(cmd);
+    },
+    runCode: async (code) => {
+      const pythonCmd = join(envDir, "bin", "python");
+      const tempScriptPath = join(envDir, "temp_script.py");
+      writeFileSync(tempScriptPath, code, "utf-8");
+      const cmd = `${pythonCmd} ${tempScriptPath}`;
+      return runCommand(cmd);
+    },
+  };
 }
