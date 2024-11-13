@@ -14,7 +14,7 @@ const baseDir = join(homedir(), '.auto_conda_envs');
  *
  * @param {Object} args - Input arguments for environment creation.
  * @param {string} args.pythonVersion - Desired Python version.
- * @param {Array} args.packages - Array of package definitions (name, version, channel).
+ * @param {Array} args.packages - Array of package definitions (package, version, channel).
  * @param {string} [args.defaultChannel="pypi"] - Default channel for unspecified packages.
  * @param {boolean} [args.strictChannelMatch=false] - Strict channel matching for packages.
  * @returns {Promise<Object>} - Environment details and utility functions.
@@ -38,7 +38,7 @@ async function handleStrictEnv(args) {
   const requestedPackages = isPackagesEmpty
     ? []
     : packages.map((pkg) => ({
-      name: pkg.name,
+      package: pkg.package,
       version: pkg.version ? semver.validRange(pkg.version) || '*' : '*',
       channel: pkg.channel || defaultChannel,
     }));
@@ -61,7 +61,7 @@ async function handleStrictEnv(args) {
         const isSubset = requestedPackages.every((reqPkg) =>
           metadata.installedPackages.some(
             (pkg) =>
-              pkg.name === reqPkg.name &&
+              pkg.package === reqPkg.package &&
               semver.satisfies(pkg.version, reqPkg.version) &&
               (!strictChannelMatch || pkg.channel === reqPkg.channel)
           )
@@ -90,7 +90,7 @@ async function handleStrictEnv(args) {
     // Step 2: Install packages using pip
     if (!isPackagesEmpty) {
       const pipPackages = requestedPackages
-        .map((pkg) => `${pkg.name}${pkg.version !== '*' ? `==${pkg.version}` : ''}`)
+        .map((pkg) => `${pkg.package}${pkg.version !== '*' ? `==${pkg.version}` : ''}`)
         .join(' ');
 
       if (pipPackages) {
@@ -131,7 +131,7 @@ async function handleFlexibleEnv(args) {
   const requestedPackages = isPackagesEmpty
     ? []
     : packages.map((pkg) => ({
-      name: pkg.name,
+      package: pkg.package,
       version: pkg.version ? semver.validRange(pkg.version) || '*' : '*',
       channel: pkg.channel || defaultChannel,
     }));
@@ -162,7 +162,7 @@ async function handleFlexibleEnv(args) {
           const isSubset = requestedPackages.every((reqPkg) =>
             metadata.installedPackages.some(
               (pkg) =>
-                pkg.name === reqPkg.name &&
+                pkg.package === reqPkg.package &&
                 semver.satisfies(pkg.version, reqPkg.version) &&
                 (!strictChannelMatch || pkg.channel === reqPkg.channel)
             )
@@ -186,7 +186,7 @@ async function handleFlexibleEnv(args) {
       (isPackagesEmpty
         ? '' // No additional package info for empty packages
         : requestedPackages
-          .map((pkg) => `${pkg.name}@${pkg.version || '*'}@${pkg.channel}`)
+          .map((pkg) => `${pkg.package}@${pkg.version || '*'}@${pkg.channel}`)
           .sort()
           .join(','))
     )
@@ -207,7 +207,7 @@ async function handleFlexibleEnv(args) {
     // Step 2: Install packages using pip
     if (!isPackagesEmpty) {
       const pipPackages = requestedPackages
-        .map((pkg) => `${pkg.name}${pkg.version !== '*' ? `==${pkg.version}` : ''}`)
+        .map((pkg) => `${pkg.package}${pkg.version !== '*' ? `==${pkg.version}` : ''}`)
         .join(' ');
 
       if (pipPackages) {
@@ -271,7 +271,7 @@ async function getInstalledPackages(envDir) {
         const packages = JSON.parse(stdout);
         resolve(
           packages.map((pkg) => ({
-            name: pkg.name,
+            package: pkg.package,
             version: pkg.version,
             channel: pkg.channel || 'unknown',
           }))

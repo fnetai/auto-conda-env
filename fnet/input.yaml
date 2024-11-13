@@ -11,7 +11,7 @@ properties:
     items:
       type: object
       properties:
-        name:
+        package:
           type: string
           description: Package name.
         version:
@@ -21,7 +21,7 @@ properties:
           type: string
           description: Package channel.
       required:
-        - name
+        - package
   defaultChannel:
     type: string
     default: "pypi"
