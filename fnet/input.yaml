@@ -1,6 +1,9 @@
 $schema: "https://json-schema.org/draft/2020-12/schema"
 type: object
 properties:
+  envDir:
+    type: string
+    description: "Path to the environment directory."
   pythonVersion:
     type: string
     description: "Desired Python version."
@@ -18,7 +21,7 @@ properties:
           description: "Version of the package."
         channel:
           type: string
-          description: "Channel of the package."
+          description: "Channel for the package."
       required:
         - name
     default: []
