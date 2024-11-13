@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync, readFileSync
 import { exec } from 'node:child_process';
 import fnetShellFlow from '@fnet/shell-flow';
 import semver from 'semver';
-import { nanoid } from 'nanoid';
+
 
 const baseDir = join(homedir(), '.auto_conda_envs');
 
@@ -300,6 +300,7 @@ function environment({ envDir }) {
       return await fnetShellFlow({ commands: { steps: [cmd], ...options } });
     },
     runCode: async (code, options = {}) => {
+      const { nanoid } = await import('nanoid');
       const tempScript = join('/tmp', `${nanoid()}.py`);
       writeFileSync(tempScript, code, 'utf-8');
       try {
