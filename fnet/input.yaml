@@ -21,6 +21,7 @@ properties:
           description: "Channel of the package."
       required:
         - name
+    default: []
   defaultChannel:
     type: string
     description: "Default channel for unspecified packages."
