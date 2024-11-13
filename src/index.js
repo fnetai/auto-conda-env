@@ -90,7 +90,11 @@ async function handleStrictEnv(args) {
     // Step 2: Install packages using pip
     if (!isPackagesEmpty) {
       const pipPackages = requestedPackages
-        .map((pkg) => `${pkg.package}${pkg.version !== '*' ? `==${pkg.version}` : ''}`)
+        .map((pkg) =>
+          pkg.version !== '*'
+            ? `"${pkg.package}${semverToPip(pkg.version)}"` // Combine package and version constraint correctly
+            : pkg.package
+        )
         .join(' ');
 
       if (pipPackages) {
@@ -101,6 +105,7 @@ async function handleStrictEnv(args) {
         });
       }
     }
+
 
     const installedPackages = await getInstalledPackages(envDir);
     const metadata = {
@@ -207,7 +212,11 @@ async function handleFlexibleEnv(args) {
     // Step 2: Install packages using pip
     if (!isPackagesEmpty) {
       const pipPackages = requestedPackages
-        .map((pkg) => `${pkg.package}${pkg.version !== '*' ? `==${pkg.version}` : ''}`)
+        .map((pkg) =>
+          pkg.version !== '*'
+            ? `"${pkg.package}${semverToPip(pkg.version)}"` // Combine package and version constraint correctly
+            : pkg.package
+        )
         .join(' ');
 
       if (pipPackages) {
@@ -218,6 +227,7 @@ async function handleFlexibleEnv(args) {
         });
       }
     }
+
 
     const installedPackages = await getInstalledPackages(envDir);
     const metadata = {
@@ -311,4 +321,31 @@ function environment({ envDir }) {
       }
     },
   };
+}
+/**
+ * Converts a SemVer-compatible version string to a pip-compatible version string.
+ *
+ * @param {string} version - The SemVer version string (e.g., "^1.2.3", "~1.2.3", "1.2.x").
+ * @returns {string} - The pip-compatible version string.
+ */
+function semverToPip(version) {
+  if (!version) return '';
+  version = version.trim();
+  if (!version.length) return '';
+
+  const range = semver.validRange(version);
+
+  if (!range) {
+    throw new Error(`Invalid SemVer syntax: ${version}`);
+  }
+
+  // Convert SemVer range to pip-compatible syntax
+  return range
+    .split("||") // Handle "OR" ranges
+    .map((part) =>
+      part
+        .trim()
+        .replace(/\s+/g, ",") // Replace spaces with commas for pip
+    )
+    .join(" || "); // Join "OR" ranges back if any
 }
