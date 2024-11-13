@@ -1,38 +1,38 @@
 $schema: "https://json-schema.org/draft/2020-12/schema"
 type: object
 properties:
-  envDir:
-    type: string
-    description: "Path to the environment directory."
   pythonVersion:
     type: string
-    description: "Desired Python version."
+    description: Desired Python version.
   packages:
     type: array
-    description: "Array of package definitions (name, version, channel)."
+    minItems: 0
+    description: Array of package definitions.
     items:
       type: object
       properties:
         name:
           type: string
-          description: "Name of the package."
+          description: Package name.
         version:
           type: string
-          description: "Version of the package."
+          description: Package version range.
         channel:
           type: string
-          description: "Channel for the package."
+          description: Package channel.
       required:
         - name
-    default: []
   defaultChannel:
     type: string
-    description: "Default channel for unspecified packages."
-    default: "conda-forge"
+    default: "pypi"
+    description: Default channel for unspecified packages.
   strictChannelMatch:
     type: boolean
-    description: "Strict channel matching for packages."
     default: false
+    description: Strict channel matching for packages.
+  envDir:
+    type: string
+    description: Path to the dedicated Conda environment.
 required:
   - pythonVersion
   - packages

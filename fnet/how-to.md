@@ -1,77 +1,94 @@
 # Developer Guide for @fnet/auto-conda-env
 
 ## Overview
-`@fnet/auto-conda-env` is an npm library designed to help developers efficiently manage Conda environments. The library automates the creation and reuse of Conda environments based on specified Python versions and package dependencies. It checks existing environments and reuses them if a match is found, reducing setup time and resource use.
+`@fnet/auto-conda-env` is an npm library designed to facilitate the management of Conda environments by dynamically creating and reusing them based on specified Python versions and packages. It allows developers to efficiently handle Conda environments without manually managing the setup or dependencies. The library offers a straightforward API to create environments with specific package requirements and to execute scripts within these environments.
 
 ## Installation
-You can install the library using either npm or yarn. Here are the commands:
+You can add the `@fnet/auto-conda-env` library to your project using either npm or yarn:
 
 ```bash
 npm install @fnet/auto-conda-env
 ```
-Or, if you prefer Yarn:
+
+or
+
 ```bash
 yarn add @fnet/auto-conda-env
 ```
 
 ## Usage
-Here is a basic guide on using `@fnet/auto-conda-env` to manage Conda environments programmatically.
+Here are the steps to use `@fnet/auto-conda-env` for managing your Conda environments:
 
-### Create or Reuse an Environment
-To create or reuse an environment, you'll need to specify the Python version and package requirements:
+1. Import the library into your project.
+2. Call the main function provided by the library to create or reuse a Conda environment based on specified Python versions and package requirements.
+3. Utilize the returned utilities to interact with and execute scripts within the environment.
+
+### Creating a Conda Environment
 
 ```javascript
 import autoCondaEnv from '@fnet/auto-conda-env';
 
-const setupEnvironment = async () => {
-  try {
-    const env = await autoCondaEnv({
-      pythonVersion: '3.8',
-      packages: [
-        { name: 'numpy', version: '^1.21.0' },
-        { name: 'pandas', version: '^1.3.0' },
-      ],
-    });
-
-    console.log('Environment directory:', env.envDir);
-  } catch (error) {
-    console.error('Failed to setup environment:', error);
-  }
+// Define your environment requirements
+const args = {
+  pythonVersion: '3.9',
+  packages: [
+    { name: 'numpy', version: '^1.21.0' },
+    { name: 'pandas', version: '^1.3.0' }
+  ],
+  strictChannelMatch: true
 };
 
-setupEnvironment();
+// Create or use an existing environment
+autoCondaEnv(args).then(env => {
+  console.log(`Environment directory: ${env.envDir}`);
+
+  // Executing a Python file
+  env.runFile('script.py').then(() => {
+    console.log('Script executed successfully.');
+  });
+
+  // Executing inline Python code
+  const pythonCode = `
+  import numpy as np
+  print(np.__version__)
+  `;
+  env.runCode(pythonCode).then(() => {
+    console.log('Code executed successfully.');
+  });
+
+}).catch(error => {
+  console.error('Error setting up environment:', error);
+});
 ```
 
 ## Examples
-Here are a few code snippets illustrating how to utilize the core functionalities of the library:
 
-### Running a Python Script in an Environment
-After setting up the environment, you can execute Python scripts with the environment's interpreter:
+### Example 1: Simple Environment Setup
 
 ```javascript
-const { pythonBin, runFile } = await autoCondaEnv({
+autoCondaEnv({
   pythonVersion: '3.8',
-  packages: [{ name: 'requests' }],
-});
-
-await runFile('path/to/your/script.py');
+  packages: [{ name: 'requests' }]
+}).then(env => {
+  // Use the environment
+  console.log(`Using Python at: ${env.pythonBin}`);
+}).catch(console.error);
 ```
 
-### Running Python Code Dynamically
-Execute Python code directly without needing a separate script file:
+### Example 2: Running a Python Script
 
 ```javascript
-const { runCode } = await autoCondaEnv({
-  pythonVersion: '3.8',
-  packages: [{ name: 'requests' }],
+autoCondaEnv({
+  pythonVersion: '3.7',
+  packages: []
+}).then(env => {
+  env.runFile('/path/to/your_script.py').then(() => {
+    console.log('Script executed.');
+  }).catch(console.error);
 });
-
-await runCode(`
-import requests
-response = requests.get('https://api.example.com/data')
-print(response.json())
-`);
 ```
 
 ## Acknowledgement
-`@fnet/auto-conda-env` leverages the `fnet-shell-flow` library for command execution within Conda environments, which greatly simplifies handling of shell processes.
+The library uses the `fnetShellFlow` utility from `@fnet/shell-flow` for executing shell commands, ensuring seamless environment setup and execution processes. 
+
+This guide provides a basic overview and usage examples for `@fnet/auto-conda-env` to help developers effectively manage Conda environments.

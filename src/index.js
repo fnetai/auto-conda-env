@@ -15,7 +15,7 @@ const baseDir = join(homedir(), '.auto_conda_envs');
  * @param {Object} args - Input arguments for environment creation.
  * @param {string} args.pythonVersion - Desired Python version.
  * @param {Array} args.packages - Array of package definitions (name, version, channel).
- * @param {string} [args.defaultChannel="conda-forge"] - Default channel for unspecified packages.
+ * @param {string} [args.defaultChannel="pypi"] - Default channel for unspecified packages.
  * @param {boolean} [args.strictChannelMatch=false] - Strict channel matching for packages.
  * @returns {Promise<Object>} - Environment details and utility functions.
  */
@@ -27,7 +27,7 @@ export default async (args) => {
 };
 
 async function handleStrictEnv(args) {
-  const { envDir, pythonVersion, packages, defaultChannel = 'conda-forge', strictChannelMatch = false } = args;
+  const { envDir, pythonVersion, packages, defaultChannel = 'pypi', strictChannelMatch = false } = args;
 
   if (!pythonVersion || !Array.isArray(packages)) {
     throw new Error("Invalid arguments: 'pythonVersion' and 'packages' are required.");
@@ -42,7 +42,6 @@ async function handleStrictEnv(args) {
       version: pkg.version ? semver.validRange(pkg.version) || '*' : '*',
       channel: pkg.channel || defaultChannel,
     }));
-
 
   try {
     const actualPythonVersion = await getPythonVersion(envDir);
@@ -80,50 +79,28 @@ async function handleStrictEnv(args) {
 
   mkdirSync(envDir, { recursive: true });
 
-  // Build commands for environment creation
-  const commands = [];
-  const channels = isPackagesEmpty
-    ? [defaultChannel] // Use only the default channel for empty packages
-    : [...new Set(requestedPackages.map((pkg) => pkg.channel || defaultChannel))];
-
-  // Step 1: Create base environment
-  if (isPackagesEmpty) {
-    // Create environment with only Python
-    commands.push(`conda create -y -p ${envDir} python=${pythonVersion}`);
-  } else {
-    const basePackages = requestedPackages
-      .filter((pkg) => pkg.channel === channels[0])
-      .map((pkg) => `${pkg.name}${pkg.version !== '*' ? `=${pkg.version}` : ''}`)
-      .join(' ');
-
-    if (basePackages) {
-      commands.push(`conda create -y -p ${envDir} -c ${channels[0]} python=${pythonVersion} ${basePackages}`);
-    }
-  }
-
-  // Step 2: Add install commands for other channels
-  if (!isPackagesEmpty) {
-    channels.slice(1).forEach((channel) => {
-      const channelPackages = requestedPackages
-        .filter((pkg) => pkg.channel === channel)
-        .map((pkg) => `${pkg.name}${pkg.version !== '*' ? `=${pkg.version}` : ''}`)
-        .join(' ');
-
-      if (channelPackages) {
-        commands.push(`conda install -y -p ${envDir} -c ${channel} ${channelPackages}`);
-      }
-    });
-  }
-
-  // Execute all commands
+  // Step 1: Create base environment using conda
   try {
-    console.log(`Executing environment setup commands:`);
-    commands.forEach((cmd) => console.log(`  - ${cmd}`));
-
+    console.log(`Creating environment with Python ${pythonVersion} at ${envDir}`);
     await fnetShellFlow({
-      commands,
+      commands: [`conda create -y -p ${envDir} python=${pythonVersion}`],
       onError: 'stop',
     });
+
+    // Step 2: Install packages using pip
+    if (!isPackagesEmpty) {
+      const pipPackages = requestedPackages
+        .map((pkg) => `${pkg.name}${pkg.version !== '*' ? `==${pkg.version}` : ''}`)
+        .join(' ');
+
+      if (pipPackages) {
+        console.log(`Installing packages using pip: ${pipPackages}`);
+        await fnetShellFlow({
+          commands: [`${join(envDir, 'bin', 'pip')} install ${pipPackages}`],
+          onError: 'stop',
+        });
+      }
+    }
 
     const installedPackages = await getInstalledPackages(envDir);
     const metadata = {
@@ -143,7 +120,7 @@ async function handleStrictEnv(args) {
 }
 
 async function handleFlexibleEnv(args) {
-  const { pythonVersion, packages, defaultChannel = 'conda-forge', strictChannelMatch = false } = args;
+  const { pythonVersion, packages, defaultChannel = 'pypi', strictChannelMatch = false } = args;
 
   if (!pythonVersion || !Array.isArray(packages)) {
     throw new Error("Invalid arguments: 'pythonVersion' and 'packages' are required.");
@@ -219,50 +196,28 @@ async function handleFlexibleEnv(args) {
   const envDir = join(baseDir, envHash);
   mkdirSync(envDir, { recursive: true });
 
-  // Build commands for environment creation
-  const commands = [];
-  const channels = isPackagesEmpty
-    ? [defaultChannel] // Use only the default channel for empty packages
-    : [...new Set(requestedPackages.map((pkg) => pkg.channel || defaultChannel))];
-
-  // Step 1: Create base environment
-  if (isPackagesEmpty) {
-    // Create environment with only Python
-    commands.push(`conda create -y -p ${envDir} python=${pythonVersion}`);
-  } else {
-    const basePackages = requestedPackages
-      .filter((pkg) => pkg.channel === channels[0])
-      .map((pkg) => `${pkg.name}${pkg.version !== '*' ? `=${pkg.version}` : ''}`)
-      .join(' ');
-
-    if (basePackages) {
-      commands.push(`conda create -y -p ${envDir} -c ${channels[0]} python=${pythonVersion} ${basePackages}`);
-    }
-  }
-
-  // Step 2: Add install commands for other channels
-  if (!isPackagesEmpty) {
-    channels.slice(1).forEach((channel) => {
-      const channelPackages = requestedPackages
-        .filter((pkg) => pkg.channel === channel)
-        .map((pkg) => `${pkg.name}${pkg.version !== '*' ? `=${pkg.version}` : ''}`)
-        .join(' ');
-
-      if (channelPackages) {
-        commands.push(`conda install -y -p ${envDir} -c ${channel} ${channelPackages}`);
-      }
-    });
-  }
-
-  // Execute all commands
+  // Step 1: Create base environment using conda
   try {
-    console.log(`Executing environment setup commands:`);
-    commands.forEach((cmd) => console.log(`  - ${cmd}`));
-
+    console.log(`Creating environment with Python ${pythonVersion} at ${envDir}`);
     await fnetShellFlow({
-      commands,
+      commands: [`conda create -y -p ${envDir} python=${pythonVersion}`],
       onError: 'stop',
     });
+
+    // Step 2: Install packages using pip
+    if (!isPackagesEmpty) {
+      const pipPackages = requestedPackages
+        .map((pkg) => `${pkg.name}${pkg.version !== '*' ? `==${pkg.version}` : ''}`)
+        .join(' ');
+
+      if (pipPackages) {
+        console.log(`Installing packages using pip: ${pipPackages}`);
+        await fnetShellFlow({
+          commands: [`${join(envDir, 'bin', 'pip')} install ${pipPackages}`],
+          onError: 'stop',
+        });
+      }
+    }
 
     const installedPackages = await getInstalledPackages(envDir);
     const metadata = {
@@ -280,6 +235,7 @@ async function handleFlexibleEnv(args) {
     throw new Error(`Failed to create environment: ${error.message}`);
   }
 }
+
 /**
  * Retrieves the Python version of a given Conda environment.
  *

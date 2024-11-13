@@ -2,20 +2,20 @@
 
 ## Introduction
 
-`@fnet/auto-conda-env` is a tool designed to streamline the management of Conda environments. It simplifies the process of creating and reusing environments based on specified Python versions and packages. By detecting and utilizing existing environments that meet the specified criteria, it helps save time and resources.
+The `@fnet/auto-conda-env` project is designed to facilitate the dynamic management of Conda environments. Its primary purpose is to create and manage Python environments efficiently by checking existing setups and reusing them when possible, based on the specified requirements. This feature is particularly useful for developers and data scientists who frequently work with different projects requiring varying Python environments and packages.
 
 ## How It Works
 
-The tool functions by examining your specified requirements—like Python version and package list—and checks if an existing Conda environment meets these criteria. If it finds a suitable match, it reuses the existing environment. Otherwise, it creates a new one to match the requirements. This dynamic management ensures efficient use of system resources and speeds up the setup process.
+The project operates by creating Conda environments on demand while actively reusing any existing environments that match the specified Python version and package requirements. It handles the necessary setup by checking for Python version compatibility and package matching, thus eliminating redundant environment creations. Users provide the desired Python version and list of packages, and the project automates the environment setup and management behind the scenes.
 
 ## Key Features
 
-- **Dynamic Environment Management**: Automatically creates or reuses Conda environments based on required specifications.
-- **Version Compatibility Check**: Ensures the Python version in the environment satisfies your specified range.
-- **Package Compatibility**: Matches specified package requirements, considering versions and channels, to find compatible environments.
-- **Channel Flexibility**: Supports both default and specified package channels, with optional stringent channel matching.
-- **Utility Functions**: Provides utility functions for running scripts or files in the managed environments.
+- **Environment Reuse**: Reutilizes pre-existing Conda environments if they match the specified configurations (Python version and required packages), saving time and resources.
+- **Flexible Environment Management**: Offers options for strict or flexible management, allowing users to choose how environments should be matched and reused.
+- **Automatic Environment Setup**: Creates new environments with the desired Python version and packages when no existing environment matches the criteria.
+- **Metadata Management**: Maintains a metadata file for each environment to track installed packages and configurations, aiding in environment validation and reuse.
+- **Python and Package Management Utilities**: Provides utility functions to run Python files and scripts within the created environments.
 
 ## Conclusion
 
-`@fnet/auto-conda-env` offers a practical and efficient way to handle Conda environments by minimizing redundancy and maximizing reuse. This tool is especially beneficial for users who need to manage multiple Python and package configurations, ensuring a smoother workflow and reduced setup time.
+This project simplifies the process of managing Conda environments by promoting efficient reuse and setup based on user-specified configurations. Its automation capabilities help users maintain consistency across projects requiring different Python setups, making it a valuable tool for anyone who regularly works in environments reliant on specific Python versions and package configurations.
