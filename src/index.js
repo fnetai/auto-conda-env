@@ -271,7 +271,7 @@ async function getInstalledPackages(envDir) {
         const packages = JSON.parse(stdout);
         resolve(
           packages.map((pkg) => ({
-            package: pkg.package,
+            package: pkg.name,
             version: pkg.version,
             channel: pkg.channel || 'unknown',
           }))
