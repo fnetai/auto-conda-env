@@ -305,20 +305,20 @@ function environment({ envDir }) {
     envDir,
     pythonBin: join(envDir, 'bin', 'python'),
     pipBin: join(envDir, 'bin', 'pip'),
-    runFile: async (filePath, options = {}) => {
-      const cmd = `${join(envDir, 'bin', 'python')} ${filePath}`;
+    runFile: async (file, args = [], options = {}) => {
+      const cmd = `${join(envDir, 'bin', 'python')} ${file} ${args?.join(' ')}`;
       return await fnetShellFlow({ commands: { steps: [cmd], ...options } });
     },
-    runBin: async (bin, args, options = {}) => {
-      const cmd = `${join(envDir, 'bin', bin)} ${args.join(' ')}`;
+    runBin: async (bin, args = [], options = {}) => {
+      const cmd = `${join(envDir, 'bin', bin)} ${args?.join(' ')}`;
       return await fnetShellFlow({ commands: { steps: [cmd], ...options } });
     },
-    runCode: async (code, options = {}) => {
+    runCode: async (code, args = [], options = {}) => {
       const { nanoid } = await import('nanoid');
       const tempScript = join('/tmp', `${nanoid()}.py`);
       writeFileSync(tempScript, code, 'utf-8');
       try {
-        const cmd = `${join(envDir, 'bin', 'python')} ${tempScript}`;
+        const cmd = `${join(envDir, 'bin', 'python')} ${tempScript} ${args?.join(' ')}`;
         return await fnetShellFlow({ commands: { steps: [cmd], ...options } });
       } finally {
         rmSync(tempScript, { force: true });

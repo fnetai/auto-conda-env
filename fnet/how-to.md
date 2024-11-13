@@ -1,18 +1,18 @@
-# @fnet/auto-conda-env Developer Guide
+# Developer Guide for `@fnet/auto-conda-env`
 
 ## Overview
 
-The `@fnet/auto-conda-env` library simplifies the management of Conda environments by dynamically creating and reusing them based on Python version and package requirements. Developers can utilize this library to efficiently set up Python environments that match specific criteria without manually configuring each environment.
+The `@fnet/auto-conda-env` library simplifies the management of Conda environments by dynamically creating and reusing environments based on specified Python and package requirements. This tool is designed to streamline the workflow of developers who frequently need to set up Python environments with specific dependencies. By leveraging this library, you can ensure consistency in package versions and maximize efficiency by reusing pre-existing environments when possible.
 
 ## Installation
 
-You can install the `@fnet/auto-conda-env` library using npm or yarn:
+To install `@fnet/auto-conda-env`, you can use npm or yarn. This will automatically handle all necessary dependencies.
 
 ```bash
 npm install @fnet/auto-conda-env
 ```
 
-or
+Or using yarn:
 
 ```bash
 yarn add @fnet/auto-conda-env
@@ -20,90 +20,71 @@ yarn add @fnet/auto-conda-env
 
 ## Usage
 
-The core functionality of the library is encapsulated in its primary method. Here's a step-by-step guide to using the library:
+The library provides a simple interface to create or reuse Conda environments. Below is a step-by-step example of how to use the library in a typical use case.
 
-### Function: `autoCondaEnv`
+### Create or Use Environment
 
-This function manages Conda environments and ensures that they suit your specified Python version and package requirements. Depending on whether you pass an `envDir`, it handles the environments in a flexible or strict manner.
-
-### Parameters:
-
-- `args` (Object): Configuration object for the environment.
-  - `pythonVersion` (string): The desired Python version (e.g., "3.8.5").
-  - `packages` (Array): List of packages to install. Each package is an object with `package`, `version`, and `channel`.
-  - `defaultChannel` (string, optional): Default package channel (e.g., "pypi").
-  - `strictChannelMatch` (boolean, optional): Whether to strictly match channels.
-
-### Returns:
-
-- A Promise that resolves to an object containing:
-  - `envDir`: The path to the environment.
-  - `pythonBin`: Path to the Python executable in the environment.
-  - `pipBin`: Path to the pip executable in the environment.
-  - Utility functions to run scripts or code within the environment.
-
-### Example
-
-Here's a practical example demonstrating how to create and use a Conda environment:
+To create or reuse a Conda environment, use the main function exported by the library. You need to specify the desired Python version and packages. The function will either reuse a compatible environment or create a new one if necessary.
 
 ```javascript
 import autoCondaEnv from '@fnet/auto-conda-env';
 
-async function setupEnvironment() {
-  try {
-    const env = await autoCondaEnv({
-      pythonVersion: '3.9',
-      packages: [
-        { package: 'numpy', version: '^1.21.0' },
-        { package: 'pandas', version: '1.3.0' }
-      ],
-      defaultChannel: 'conda-forge'
-    });
+(async () => {
+  const environment = await autoCondaEnv({
+    pythonVersion: '3.9',
+    packages: [
+      { package: 'numpy', version: '^1.21.0' },
+      { package: 'pandas' } // Latest version will be used
+    ],
+    defaultChannel: 'conda-forge' // Optional, defaults to 'pypi'
+  });
 
-    console.log('Environment Directory:', env.envDir);
-    
-    // Run a Python script
-    await env.runFile('/path/to/your_script.py');
-    
-  } catch (error) {
-    console.error('Error setting up environment:', error);
-  }
-}
+  console.log(`Environment directory: ${environment.envDir}`);
+  
+  // Run a Python script within the environment
+  await environment.runFile('example.py', ['arg1', 'arg2']);
+})();
+```
 
-setupEnvironment();
+### Utility Functions
+
+Once you have an environment, you can interact with it using utility functions provided by the environment object:
+
+- **`runFile(filePath, args, options)`**: Run a Python script with the specified arguments.
+- **`runBin(bin, args, options)`**: Execute a binary within the environment with specified arguments.
+- **`runCode(code, args, options)`**: Run a block of Python code directly, useful for testing snippets or one-off tasks.
+
+```javascript
+// Running a binary command within the environment
+await environment.runBin('python', ['-m', 'http.server', '8000']);
+
+// Running a Python code snippet
+await environment.runCode(`
+print("Hello from Python code!")
+`, []);
 ```
 
 ## Examples
 
-Below are additional concise examples demonstrating key functionalities:
+Here are some additional examples showcasing core functionalities:
 
-### Example 1: Using an existing environment
+### Reusing an Environment
 
-```javascript
-const env = await autoCondaEnv({
-  envDir: '/path/to/existing/env',
-  pythonVersion: '3.x',
-  packages: [],
-});
-
-console.log('Using existing environment at:', env.envDir);
-```
-
-### Example 2: Running Python code dynamically
+If the same environment has been previously created, the library will reuse it for efficiency.
 
 ```javascript
 const env = await autoCondaEnv({
-  pythonVersion: '3.8',
-  packages: [{ package: 'requests', version: '*' }],
+  pythonVersion: '3.9',
+  packages: [{ package: 'flask', version: '^2.0.0' }]
 });
 
-await env.runCode(`
-import requests
-response = requests.get('https://api.github.com')
-print(response.json())
-`);
+// Reusing the environment in subsequent runs
+const reusedEnv = await autoCondaEnv({
+  pythonVersion: '3.9',
+  packages: [{ package: 'flask', version: '^2.0.0' }]
+});
 ```
 
-## Acknowledgement
+## Acknowledgment
 
-The `@fnet/auto-conda-env` library leverages `@fnet/shell-flow` to execute shell commands reliably, which plays a crucial role in facilitating the creation and management of Conda environments.
+The development of `@fnet/auto-conda-env` relies on contributions and ideas from developers utilizing Conda for managing Python environments.
