@@ -309,6 +309,10 @@ function environment({ envDir }) {
       const cmd = `${join(envDir, 'bin', 'python')} ${filePath}`;
       return await fnetShellFlow({ commands: { steps: [cmd], ...options } });
     },
+    runBin: async (bin, args, options = {}) => {
+      const cmd = `${join(envDir, 'bin', bin)} ${args.join(' ')}`;
+      return await fnetShellFlow({ commands: { steps: [cmd], ...options } });
+    },
     runCode: async (code, options = {}) => {
       const { nanoid } = await import('nanoid');
       const tempScript = join('/tmp', `${nanoid()}.py`);
