@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync, readFileSync
 import { exec } from 'node:child_process';
 import fnetShellFlow from '@fnet/shell-flow';
 import semver from 'semver';
-
+import semverToPip from './semver-to-pip';
 
 const baseDir = join(homedir(), '.auto_conda_envs');
 
@@ -325,31 +325,4 @@ function environment({ envDir }) {
       }
     },
   };
-}
-/**
- * Converts a SemVer-compatible version string to a pip-compatible version string.
- *
- * @param {string} version - The SemVer version string (e.g., "^1.2.3", "~1.2.3", "1.2.x").
- * @returns {string} - The pip-compatible version string.
- */
-function semverToPip(version) {
-  if (!version) return '';
-  version = version.trim();
-  if (!version.length) return '';
-
-  const range = semver.validRange(version);
-
-  if (!range) {
-    throw new Error(`Invalid SemVer syntax: ${version}`);
-  }
-
-  // Convert SemVer range to pip-compatible syntax
-  return range
-    .split("||") // Handle "OR" ranges
-    .map((part) =>
-      part
-        .trim()
-        .replace(/\s+/g, ",") // Replace spaces with commas for pip
-    )
-    .join(" || "); // Join "OR" ranges back if any
 }
