@@ -7,6 +7,7 @@ from datetime import datetime
 from nanoid import generate as nanoid
 from fnet_shell_flow import default as shell_flow
 import semver
+import subprocess
 
 BASE_DIR = Path.home() / ".auto_conda_envs"
 
@@ -19,7 +20,6 @@ def default(args):
         return handle_strict_env(args)
     else:
         return handle_flexible_env(args)
-
 
 def handle_strict_env(args):
     """
@@ -39,7 +39,7 @@ def handle_strict_env(args):
         else [
             {
                 "package": pkg["package"],
-                "version": semver.VersionRange(pkg.get("version", "*")).__str__() or "*",
+                "version": pkg.get("version", "*"),
                 "channel": pkg.get("channel", default_channel),
             }
             for pkg in packages
@@ -49,7 +49,7 @@ def handle_strict_env(args):
     try:
         actual_python_version = get_python_version(env_dir)
 
-        if semver.satisfies(actual_python_version, python_version):
+        if satisfies_version(actual_python_version, python_version):
             if is_packages_empty:
                 print(f"Using existing environment at {env_dir}")
                 return environment(env_dir)
@@ -60,7 +60,7 @@ def handle_strict_env(args):
                 is_subset = all(
                     any(
                         pkg["package"] == req_pkg["package"]
-                        and semver.satisfies(pkg["version"], req_pkg["version"])
+                        and satisfies_version(req_pkg["version"], pkg["version"])
                         and (
                             not strict_channel_match or pkg["channel"] == req_pkg["channel"]
                         )
@@ -79,7 +79,6 @@ def handle_strict_env(args):
     create_environment(env_dir, python_version, requested_packages)
     return environment(env_dir)
 
-
 def handle_flexible_env(args):
     """
     Handles environment creation without a pre-specified `envDir`.
@@ -97,7 +96,7 @@ def handle_flexible_env(args):
         else [
             {
                 "package": pkg["package"],
-                "version": semver.VersionRange(pkg.get("version", "*")).__str__() or "*",
+                "version": pkg.get("version", "*"),
                 "channel": pkg.get("channel", default_channel),
             }
             for pkg in packages
@@ -112,7 +111,7 @@ def handle_flexible_env(args):
             try:
                 actual_python_version = get_python_version(env_dir)
 
-                if semver.satisfies(actual_python_version, python_version):
+                if satisfies_version(actual_python_version, python_version):
                     if is_packages_empty:
                         print(f"Using existing environment at {env_dir}")
                         return environment(env_dir)
@@ -123,7 +122,7 @@ def handle_flexible_env(args):
                         is_subset = all(
                             any(
                                 pkg["package"] == req_pkg["package"]
-                                and semver.satisfies(pkg["version"], req_pkg["version"])
+                                and satisfies_version(req_pkg["version"], pkg["version"])
                                 and (
                                     not strict_channel_match
                                     or pkg["channel"] == req_pkg["channel"]
@@ -148,7 +147,6 @@ def handle_flexible_env(args):
     env_dir = BASE_DIR / env_hash
     create_environment(env_dir, python_version, requested_packages)
     return environment(env_dir)
-
 
 def create_environment(env_dir, python_version, requested_packages):
     """
@@ -188,29 +186,51 @@ def create_environment(env_dir, python_version, requested_packages):
         shutil.rmtree(env_dir, ignore_errors=True)
         raise RuntimeError(f"Failed to create environment: {e}")
 
-
 def get_python_version(env_dir):
     """
-    Retrieves the Python version of the specified Conda environment.
+    Retrieves the Python version of the specified Conda environment using subprocess.
     """
-    result = shell_flow({
-        "commands": [f"{env_dir}/bin/python --version"],
-        "onError": "stop"
-    })
-    version_line = result.get("stdout", "").strip()
-    return version_line.split()[1] if version_line.startswith("Python") else None
-
+    python_bin = Path(env_dir) / "bin" / "python"
+    try:
+        result = subprocess.run(
+            [str(python_bin), "--version"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            check=True,
+        )
+        stdout = result.stdout.strip() or result.stderr.strip()
+        if stdout.startswith("Python"):
+            return stdout.split()[1]
+        raise RuntimeError(f"Failed to parse Python version from output: {stdout}")
+    except subprocess.CalledProcessError as e:
+        raise RuntimeError(f"Error while retrieving Python version: {e.stderr.strip()}")
 
 def get_installed_packages(env_dir):
     """
-    Retrieves the list of installed packages in the Conda environment.
+    Retrieves the list of installed packages in the Conda environment using subprocess.
     """
-    result = shell_flow({
-        "commands": [f"conda list -p {env_dir} --json"],
-        "onError": "stop"
-    })
-    packages = json.loads(result.get("stdout", "[]"))
-    return [{"package": pkg["name"], "version": pkg["version"], "channel": pkg.get("channel", "unknown")} for pkg in packages]
+    try:
+        result = subprocess.run(
+            ["conda", "list", "-p", str(env_dir), "--json"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            check=True,
+        )
+        packages = json.loads(result.stdout)
+        return [
+            {
+                "package": pkg["name"],
+                "version": pkg["version"],
+                "channel": pkg.get("channel", "unknown"),
+            }
+            for pkg in packages
+        ]
+    except subprocess.CalledProcessError as e:
+        raise RuntimeError(f"Error while retrieving installed packages: {e.stderr.strip()}")
+    except json.JSONDecodeError as e:
+        raise RuntimeError(f"Error parsing package list JSON: {str(e)}")
 
 def environment(env_dir):
     """
@@ -290,6 +310,65 @@ def environment(env_dir):
         "runCode": run_code,
     }
 
+def normalize_version(version):
+    """
+    Converts a version string to a SemVer-compliant format by appending '.0' if necessary.
+
+    Args:
+        version (str): The version string to normalize (e.g., "3.8").
+
+    Returns:
+        str: SemVer-compliant version string (e.g., "3.8.0").
+    """
+    parts = version.split(".")
+    while len(parts) < 3:
+        parts.append("0")
+    return ".".join(parts)
+
+def satisfies_version(version, constraint):
+    """
+    Check if a version satisfies a given SemVer constraint.
+
+    Args:
+        version (str): The version to check (e.g., "2.25.0").
+        constraint (str): The constraint to satisfy (e.g., ">=2.25.0,<3.0.0").
+
+    Returns:
+        bool: True if the version satisfies the constraint, False otherwise.
+    """
+    version = normalize_version(version)  # Normalize the version
+
+    try:
+        semver.Version.parse(version)  # Ensure the version is valid SemVer
+    except ValueError:
+        raise ValueError(f"Invalid version: {version}")
+
+    # Split compound constraints (e.g., ">=2.25.0,<3.0.0")
+    for part in constraint.split(","):
+        part = part.strip()
+        if part.startswith(">="):
+            if semver.compare(version, normalize_version(part[2:])) < 0:
+                return False
+        elif part.startswith(">"):
+            if semver.compare(version, normalize_version(part[1:])) <= 0:
+                return False
+        elif part.startswith("<="):
+            if semver.compare(version, normalize_version(part[2:])) > 0:
+                return False
+        elif part.startswith("<"):
+            if semver.compare(version, normalize_version(part[1:])) >= 0:
+                return False
+        elif part.startswith("=="):
+            if semver.compare(version, normalize_version(part[2:])) != 0:
+                return False
+        elif part == "*":
+            return True  # Matches any version
+        else:
+            # For exact matches
+            if semver.compare(version, normalize_version(part)) != 0:
+                return False
+
+    return True
 
 def semver_to_pip(version):
     """
@@ -336,3 +415,42 @@ def semver_to_pip(version):
         return " || ".join(constraints)  # Join "OR" conditions
 
     raise ValueError(f"Invalid SemVer version: {version}")
+
+if __name__ == "__main__":
+    # Test arguments for environment creation
+    args = {
+        "pythonVersion": "3.8",
+        "packages": [
+            {"package": "requests", "version": ">=2.25.0,<3.0.0"},
+            {"package": "numpy", "version": "^1.21.0"},
+        ],
+        "defaultChannel": "pypi",
+        "strictChannelMatch": False,
+    }
+
+    try:
+        # Step 1: Create the environment
+        env = default(args)
+        print(f"Environment created at: {env['envDir']}")
+
+        # Step 2: Use `runFile` to execute a Python script
+        script_path = "/tmp/test_script.py"
+        with open(script_path, "w") as script_file:
+            script_file.write("import requests\nprint('Requests version:', requests.__version__)\n")
+
+        print("\nRunning script:")
+        result_file = env["runFile"](script_path)
+        print("Script Output:", result_file)
+
+        # Step 3: Use `runBin` to check installed packages
+        print("\nChecking installed packages:")
+        result_bin = env["runBin"]("pip", ["list"])
+        print("Installed Packages:", result_bin)
+
+        # Step 4: Use `runCode` to execute Python code inline
+        print("\nRunning inline Python code:")
+        result_code = env["runCode"]("import numpy as np\nprint('Numpy version:', np.__version__)")
+        print("Inline Code Output:", result_code)
+
+    except Exception as e:
+        print(f"Error during test: {e}")
