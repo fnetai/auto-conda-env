@@ -3,9 +3,12 @@ name: auto-conda-env
 input: g::file://./fnet/input.yaml
 
 ai::name: "@fnet/auto-conda-env"
+t::py::ai::name: "fnet_auto_conda_env"
+
 s::repo.url: https://gitlab.com/fnetai/auto-conda-env.git
 
 features:
   app: false
   iife: false
   t::dev::s::cli.fargs.default: dev
+  t::py::s::runtime.type: python
