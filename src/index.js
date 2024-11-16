@@ -42,15 +42,18 @@ async function handleStrictEnv(args) {
       channel: pkg.channel || defaultChannel,
     }));
 
+  const env = environment({ envDir });
+
   try {
-    const actualPythonVersion = await getPythonVersion(envDir);
+
+    const actualPythonVersion = await getPythonVersion(env);
 
     // Check for Python version compatibility
     if (semver.satisfies(actualPythonVersion, pythonVersion)) {
       if (isPackagesEmpty) {
         // If packages are empty, match on Python version alone
         console.log(`Using existing environment at ${envDir}`);
-        return environment({ envDir });
+        return env;
       }
 
       // Check for package match when packages are provided
@@ -68,7 +71,7 @@ async function handleStrictEnv(args) {
 
         if (isSubset) {
           console.log(`Using existing environment at ${envDir}`);
-          return environment({ envDir });
+          return env;
         }
       }
     }
@@ -99,12 +102,11 @@ async function handleStrictEnv(args) {
       if (pipPackages) {
         console.log(`Installing packages using pip: ${pipPackages}`);
         await fnetShellFlow({
-          commands: [`${join(envDir, 'bin', 'pip')} install ${pipPackages}`],
+          commands: [`${env.pipBin} install ${pipPackages}`],
           onError: 'stop',
         });
       }
     }
-
 
     const installedPackages = await getInstalledPackages(envDir);
     const metadata = {
@@ -115,7 +117,7 @@ async function handleStrictEnv(args) {
     };
 
     writeFileSync(join(envDir, 'metadata.json'), JSON.stringify(metadata, null, 2), 'utf-8');
-    return environment({ envDir });
+    return env;
   } catch (error) {
     console.error(`Environment setup failed: ${error.message}`);
     rmSync(envDir, { recursive: true, force: true });
@@ -148,15 +150,17 @@ async function handleFlexibleEnv(args) {
     : [];
 
   for (const envDir of envDirs) {
+    const env = environment({ envDir });
+
     try {
-      const actualPythonVersion = await getPythonVersion(envDir);
+      const actualPythonVersion = await getPythonVersion(env);
 
       // Check for Python version compatibility
       if (semver.satisfies(actualPythonVersion, pythonVersion)) {
         if (isPackagesEmpty) {
           // If packages are empty, match on Python version alone
           console.log(`Using existing environment at ${envDir}`);
-          return environment({ envDir });
+          return env;
         }
 
         // Check for package match when packages are provided
@@ -174,7 +178,7 @@ async function handleFlexibleEnv(args) {
 
           if (isSubset) {
             console.log(`Using existing environment at ${envDir}`);
-            return environment({ envDir });
+            return env;
           }
         }
       }
@@ -221,7 +225,7 @@ async function handleFlexibleEnv(args) {
       if (pipPackages) {
         console.log(`Installing packages using pip: ${pipPackages}`);
         await fnetShellFlow({
-          commands: [`${join(envDir, 'bin', 'pip')} install ${pipPackages}`],
+          commands: [`${env.pipBin} install ${pipPackages}`],
           onError: 'stop',
         });
       }
@@ -237,7 +241,8 @@ async function handleFlexibleEnv(args) {
     };
 
     writeFileSync(join(envDir, 'metadata.json'), JSON.stringify(metadata, null, 2), 'utf-8');
-    return environment({ envDir });
+    
+    return env;
   } catch (error) {
     console.error(`Environment setup failed: ${error.message}`);
     rmSync(envDir, { recursive: true, force: true });
@@ -251,9 +256,9 @@ async function handleFlexibleEnv(args) {
  * @param {string} envDir - Path to the Conda environment.
  * @returns {Promise<string>} - The Python version (e.g., "3.9.7").
  */
-async function getPythonVersion(envDir) {
+async function getPythonVersion(env) {
   return new Promise((resolve, reject) => {
-    const pythonBin = join(envDir, 'bin', 'python');
+    const pythonBin = env.pythonBin;
     exec(`${pythonBin} --version`, (err, stdout) => {
       if (err) return reject(new Error(`Failed to get Python version: ${err.message}`));
       const versionMatch = stdout.trim().match(/Python\s([\d.]+)/);
@@ -300,16 +305,20 @@ async function getInstalledPackages(envDir) {
  * @returns {Object} - Utility functions for the environment.
  */
 function environment({ envDir }) {
+  const isWindows = process.platform === 'win32';
+
   return {
     envDir,
-    pythonBin: join(envDir, 'bin', 'python'),
-    pipBin: join(envDir, 'bin', 'pip'),
+    pythonBin: join(envDir, isWindows ? 'Scripts' : 'bin', isWindows ? 'python.exe' : 'python'),
+    pipBin: join(envDir, isWindows ? 'Scripts' : 'bin', isWindows ? 'pip.exe' : 'pip'),
     runFile: async (file, args = [], options = {}) => {
-      const cmd = `${join(envDir, 'bin', 'python')} ${file} ${args?.join(' ')}`;
+      const pythonPath = join(envDir, isWindows ? 'Scripts' : 'bin', isWindows ? 'python.exe' : 'python');
+      const cmd = `${pythonPath} ${file} ${args?.join(' ')}`;
       return await fnetShellFlow({ commands: { steps: [cmd], ...options } });
     },
     runBin: async (bin, args = [], options = {}) => {
-      const cmd = `${join(envDir, 'bin', bin)} ${args?.join(' ')}`;
+      const binPath = join(envDir, isWindows ? 'Scripts' : 'bin', isWindows ? `${bin}.exe` : bin);
+      const cmd = `${binPath} ${args?.join(' ')}`;
       return await fnetShellFlow({ commands: { steps: [cmd], ...options } });
     },
     runCode: async (code, args = [], options = {}) => {
@@ -317,7 +326,8 @@ function environment({ envDir }) {
       const tempScript = join('/tmp', `${nanoid()}.py`);
       writeFileSync(tempScript, code, 'utf-8');
       try {
-        const cmd = `${join(envDir, 'bin', 'python')} ${tempScript} ${args?.join(' ')}`;
+        const pythonPath = join(envDir, isWindows ? 'Scripts' : 'bin', isWindows ? 'python.exe' : 'python');
+        const cmd = `${pythonPath} ${tempScript} ${args?.join(' ')}`;
         return await fnetShellFlow({ commands: { steps: [cmd], ...options } });
       } finally {
         rmSync(tempScript, { force: true });
