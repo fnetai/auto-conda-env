@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync, readFileSync
 import { exec } from 'node:child_process';
 import fnetShellFlow from '@fnet/shell-flow';
 import semver from 'semver';
+import os from 'node:os';
 
 const baseDir = join(homedir(), '.auto_conda_envs');
 
@@ -205,7 +206,7 @@ async function handleFlexibleEnv(args) {
   mkdirSync(envDir, { recursive: true });
 
   const env = environment({ envDir });
-  
+
   // Step 1: Create base environment using conda
   try {
     console.log(`Creating environment with Python ${pythonVersion} at ${envDir}`);
@@ -309,14 +310,26 @@ async function getInstalledPackages(envDir) {
 function environment({ envDir }) {
   const isWindows = process.platform === 'win32';
 
+  let pythonPath;
+  if (isWindows) pythonPath = join(envDir, 'python.exe');
+  else pythonPath = join(envDir, 'bin', 'python');
+
+  let pipPath;
+  if (isWindows) pipPath = join(envDir, 'Scripts', 'pip.exe');
+  else pipPath = join(envDir, 'bin', 'pip');
+
+
   return {
     envDir,
-    pythonBin: join(envDir, isWindows ? 'Scripts' : 'bin', isWindows ? 'python.exe' : 'python'),
-    pipBin: join(envDir, isWindows ? 'Scripts' : 'bin', isWindows ? 'pip.exe' : 'pip'),
+    pythonBin: pythonPath,
+    pipBin: pipPath,
     runFile: async (file, args = [], options = {}) => {
-      const pythonPath = join(envDir, isWindows ? 'Scripts' : 'bin', isWindows ? 'python.exe' : 'python');
       const cmd = `${pythonPath} ${file} ${args?.join(' ')}`;
       return await fnetShellFlow({ commands: { steps: [cmd], ...options } });
+    },
+    runPip: async (args = [], options = {}) => {
+      const cmd = `${pipPath} ${args?.join(' ')}`;
+      return await fnetShellFlow({ commands: { steps: [cmd], ...options } })
     },
     runBin: async (bin, args = [], options = {}) => {
       const binPath = join(envDir, isWindows ? 'Scripts' : 'bin', isWindows ? `${bin}.exe` : bin);
@@ -325,10 +338,9 @@ function environment({ envDir }) {
     },
     runCode: async (code, args = [], options = {}) => {
       const { nanoid } = await import('nanoid');
-      const tempScript = join('/tmp', `${nanoid()}.py`);
+      const tempScript = join(os.tmpdir(), `${nanoid()}.py`);
       writeFileSync(tempScript, code, 'utf-8');
       try {
-        const pythonPath = join(envDir, isWindows ? 'Scripts' : 'bin', isWindows ? 'python.exe' : 'python');
         const cmd = `${pythonPath} ${tempScript} ${args?.join(' ')}`;
         return await fnetShellFlow({ commands: { steps: [cmd], ...options } });
       } finally {

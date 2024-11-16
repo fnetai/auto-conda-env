@@ -1,7 +1,7 @@
 npm-default:
   type: npm
   enabled: true
-  version: "0.1.17"
+  version: "0.1.20"
   params:
     # bin: some-bin-name
     name: "@fnet/auto-conda-env"
