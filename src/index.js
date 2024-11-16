@@ -204,6 +204,8 @@ async function handleFlexibleEnv(args) {
   const envDir = join(baseDir, envHash);
   mkdirSync(envDir, { recursive: true });
 
+  const env = environment({ envDir });
+  
   // Step 1: Create base environment using conda
   try {
     console.log(`Creating environment with Python ${pythonVersion} at ${envDir}`);
@@ -241,7 +243,7 @@ async function handleFlexibleEnv(args) {
     };
 
     writeFileSync(join(envDir, 'metadata.json'), JSON.stringify(metadata, null, 2), 'utf-8');
-    
+
     return env;
   } catch (error) {
     console.error(`Environment setup failed: ${error.message}`);
