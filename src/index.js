@@ -318,24 +318,16 @@ function environment({ envDir }) {
   if (isWindows) pipPath = join(envDir, 'Scripts', 'pip.exe');
   else pipPath = join(envDir, 'bin', 'pip');
 
-
   return {
     envDir,
-    pythonBin: pythonPath,
-    pipBin: pipPath,
+    pythonBin,
+    pipBin,
+    // @ai: It uses current conda's env python bin to execute or run a python file.
     runFile: async (file, args = [], options = {}) => {
       const cmd = `${pythonPath} ${file} ${args?.join(' ')}`;
       return await fnetShellFlow({ commands: { steps: [cmd], ...options } });
     },
-    runPip: async (args = [], options = {}) => {
-      const cmd = `${pipPath} ${args?.join(' ')}`;
-      return await fnetShellFlow({ commands: { steps: [cmd], ...options } })
-    },
-    runBin: async (bin, args = [], options = {}) => {
-      const binPath = join(envDir, isWindows ? 'Scripts' : 'bin', isWindows ? `${bin}.exe` : bin);
-      const cmd = `${binPath} ${args?.join(' ')}`;
-      return await fnetShellFlow({ commands: { steps: [cmd], ...options } });
-    },
+    // @ai: It uses current conda's env python bin to execute or run a python code snippet.
     runCode: async (code, args = [], options = {}) => {
       const { nanoid } = await import('nanoid');
       const tempScript = join(os.tmpdir(), `${nanoid()}.py`);
@@ -346,6 +338,17 @@ function environment({ envDir }) {
       } finally {
         rmSync(tempScript, { force: true });
       }
+    },
+    // @ai: It uses current conda's env pip bin to execute or run a pip command.
+    runPip: async (args = [], options = {}) => {
+      const cmd = `${pipPath} ${args?.join(' ')}`;
+      return await fnetShellFlow({ commands: { steps: [cmd], ...options } })
+    },
+    // @ai: It uses current conda's env bin to execute or run a bin command.
+    runBin: async (bin, args = [], options = {}) => {
+      const binPath = join(envDir, isWindows ? 'Scripts' : 'bin', isWindows ? `${bin}.exe` : bin);
+      const cmd = `${binPath} ${args?.join(' ')}`;
+      return await fnetShellFlow({ commands: { steps: [cmd], ...options } });
     },
   };
 }
