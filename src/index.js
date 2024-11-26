@@ -320,8 +320,8 @@ function environment({ envDir }) {
 
   return {
     envDir,
-    pythonBin,
-    pipBin,
+    pythonBin: pythonPath,
+    pipBin: pipPath,
     // @ai: It uses current conda's env python bin to execute or run a python file.
     runFile: async (file, args = [], options = {}) => {
       const cmd = `${pythonPath} ${file} ${args?.join(' ')}`;
