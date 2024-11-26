@@ -1,6 +1,9 @@
 $schema: "https://json-schema.org/draft/2020-12/schema"
 type: object
 properties:
+  name:
+    type: string
+    description: Name of the environment.
   pythonVersion:
     type: string
     description: Desired Python version.

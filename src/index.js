@@ -85,8 +85,9 @@ async function handleStrictEnv(args) {
   // Step 1: Create base environment using conda
   try {
     console.log(`Creating environment with Python ${pythonVersion} at ${envDir}`);
+
     await fnetShellFlow({
-      commands: [`conda create -y -p ${envDir} python=${pythonVersion}`],
+      commands: args.name ? [`conda create -y -n ${args.name} -p ${envDir} python=${pythonVersion}`] : [`conda create -y -p ${envDir} python=${pythonVersion}`],
       onError: 'stop',
     });
 
@@ -211,7 +212,7 @@ async function handleFlexibleEnv(args) {
   try {
     console.log(`Creating environment with Python ${pythonVersion} at ${envDir}`);
     await fnetShellFlow({
-      commands: [`conda create -y -p ${envDir} python=${pythonVersion}`],
+      commands: args.name ? [`conda create -y -n ${args.name} -p ${envDir} python=${pythonVersion}`] : [`conda create -y -p ${envDir} python=${pythonVersion}`],
       onError: 'stop',
     });
 
