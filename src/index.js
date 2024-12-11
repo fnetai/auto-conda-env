@@ -6,6 +6,7 @@ import { exec } from 'node:child_process';
 import fnetShellFlow from '@fnet/shell-flow';
 import semver from 'semver';
 import os from 'node:os';
+import path from 'node:path';
 
 const baseDir = join(homedir(), '.auto_conda_envs');
 
@@ -27,7 +28,9 @@ export default async (args) => {
 };
 
 async function handleStrictEnv(args) {
-  const { envDir, pythonVersion, packages, defaultChannel = 'pypi', strictChannelMatch = false } = args;
+  let { envDir = "./.conda", pythonVersion = "3.12", packages = [], defaultChannel = 'pypi', strictChannelMatch = false } = args;
+
+  envDir = path.resolve(envDir);
 
   if (!pythonVersion || !Array.isArray(packages)) {
     throw new Error("Invalid arguments: 'pythonVersion' and 'packages' are required.");
@@ -128,7 +131,7 @@ async function handleStrictEnv(args) {
 }
 
 async function handleFlexibleEnv(args) {
-  const { pythonVersion, packages, defaultChannel = 'pypi', strictChannelMatch = false } = args;
+  const { pythonVersion="3.12", packages=[], defaultChannel = 'pypi', strictChannelMatch = false } = args;
 
   if (!pythonVersion || !Array.isArray(packages)) {
     throw new Error("Invalid arguments: 'pythonVersion' and 'packages' are required.");
