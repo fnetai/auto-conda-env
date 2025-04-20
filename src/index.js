@@ -11,16 +11,20 @@ import path from 'node:path';
 const baseDir = join(homedir(), '.auto_conda_envs');
 
 /**
- * Dynamically manages Conda environments. Reuses environments if packages match.
+ * Dynamically manages Python environments. Reuses environments if packages match.
  *
  * @param {Object} args - Input arguments for environment creation.
  * @param {string} args.pythonVersion - Desired Python version.
  * @param {Array} args.packages - Array of package definitions (package, version, channel).
  * @param {string} [args.defaultChannel="pypi"] - Default channel for unspecified packages.
  * @param {boolean} [args.strictChannelMatch=false] - Strict channel matching for packages.
+ * @param {string} [args.envType="conda"] - Environment type: 'conda' or 'venv'.
  * @returns {Promise<Object>} - Environment details and utility functions.
  */
 export default async (args) => {
+  // Set default envType to 'conda' for backward compatibility
+  args = { envType: 'conda', ...args };
+
   if (!Reflect.has(args, 'envDir'))
     return await handleFlexibleEnv(args);
   else
@@ -28,7 +32,7 @@ export default async (args) => {
 };
 
 async function handleStrictEnv(args) {
-  let { envDir = "./.conda", pythonVersion = "3.12", packages = [], defaultChannel = 'pypi', strictChannelMatch = false } = args;
+  let { envDir = "./.conda", pythonVersion = "3.12", packages = [], defaultChannel = 'pypi', strictChannelMatch = false, envType = 'conda' } = args;
 
   envDir = path.resolve(envDir);
 
@@ -46,7 +50,7 @@ async function handleStrictEnv(args) {
       channel: pkg.channel || defaultChannel,
     }));
 
-  const env = environment({ envDir });
+  const env = environment({ envDir, envType });
 
   try {
 
@@ -85,14 +89,20 @@ async function handleStrictEnv(args) {
 
   mkdirSync(envDir, { recursive: true });
 
-  // Step 1: Create base environment using conda
+  // Create environment based on type
   try {
-    console.log(`Creating environment with Python ${pythonVersion} at ${envDir}`);
+    console.log(`Creating ${envType} environment with Python ${pythonVersion} at ${envDir}`);
 
-    await fnetShellFlow({
-      commands: args.name ? [`conda create -y -n ${args.name} -p ${envDir} python=${pythonVersion}`] : [`conda create -y -p ${envDir} python=${pythonVersion}`],
-      onError: 'stop',
-    });
+    if (envType === 'venv') {
+      // Create venv environment
+      await createVenvEnvironment(envDir, pythonVersion);
+    } else {
+      // Create conda environment
+      await fnetShellFlow({
+        commands: args.name ? [`conda create -y -n ${args.name} -p ${envDir} python=${pythonVersion}`] : [`conda create -y -p ${envDir} python=${pythonVersion}`],
+        onError: 'stop',
+      });
+    }
 
     // Step 2: Install packages using pip
     if (!isPackagesEmpty) {
@@ -113,10 +123,11 @@ async function handleStrictEnv(args) {
       }
     }
 
-    const installedPackages = await getInstalledPackages(envDir);
+    const installedPackages = await getInstalledPackages(envDir, envType);
     const metadata = {
       createdAt: new Date().toISOString(),
       pythonVersion,
+      envType,
       requestedPackages,
       installedPackages,
     };
@@ -131,7 +142,7 @@ async function handleStrictEnv(args) {
 }
 
 async function handleFlexibleEnv(args) {
-  const { pythonVersion="3.12", packages=[], defaultChannel = 'pypi', strictChannelMatch = false } = args;
+  const { pythonVersion="3.12", packages=[], defaultChannel = 'pypi', strictChannelMatch = false, envType = 'conda' } = args;
 
   if (!pythonVersion || !Array.isArray(packages)) {
     throw new Error("Invalid arguments: 'pythonVersion' and 'packages' are required.");
@@ -155,7 +166,22 @@ async function handleFlexibleEnv(args) {
     : [];
 
   for (const envDir of envDirs) {
-    const env = environment({ envDir });
+    // Check metadata to determine environment type
+    let envType = 'conda';
+    const metadataPath = join(envDir, 'metadata.json');
+    if (existsSync(metadataPath)) {
+      try {
+        const metadata = JSON.parse(readFileSync(metadataPath, 'utf-8'));
+        if (metadata.envType) {
+          envType = metadata.envType;
+        }
+      } catch (err) {
+        // If metadata can't be read, assume conda as default
+        console.warn(`Failed to read metadata at ${envDir}: ${err.message}`);
+      }
+    }
+
+    const env = environment({ envDir, envType });
 
     try {
       const actualPythonVersion = await getPythonVersion(env);
@@ -209,15 +235,22 @@ async function handleFlexibleEnv(args) {
   const envDir = join(baseDir, envHash);
   mkdirSync(envDir, { recursive: true });
 
-  const env = environment({ envDir });
+  const env = environment({ envDir, envType });
 
-  // Step 1: Create base environment using conda
+  // Create environment based on type
   try {
-    console.log(`Creating environment with Python ${pythonVersion} at ${envDir}`);
-    await fnetShellFlow({
-      commands: args.name ? [`conda create -y -n ${args.name} -p ${envDir} python=${pythonVersion}`] : [`conda create -y -p ${envDir} python=${pythonVersion}`],
-      onError: 'stop',
-    });
+    console.log(`Creating ${envType} environment with Python ${pythonVersion} at ${envDir}`);
+
+    if (envType === 'venv') {
+      // Create venv environment
+      await createVenvEnvironment(envDir, pythonVersion);
+    } else {
+      // Create conda environment
+      await fnetShellFlow({
+        commands: args.name ? [`conda create -y -n ${args.name} -p ${envDir} python=${pythonVersion}`] : [`conda create -y -p ${envDir} python=${pythonVersion}`],
+        onError: 'stop',
+      });
+    }
 
     // Step 2: Install packages using pip
     if (!isPackagesEmpty) {
@@ -239,10 +272,11 @@ async function handleFlexibleEnv(args) {
     }
 
 
-    const installedPackages = await getInstalledPackages(envDir);
+    const installedPackages = await getInstalledPackages(envDir, envType);
     const metadata = {
       createdAt: new Date().toISOString(),
       pythonVersion,
+      envType,
       requestedPackages,
       installedPackages,
     };
@@ -282,9 +316,14 @@ async function getPythonVersion(env) {
  * Lists installed packages in the given Conda environment.
  *
  * @param {string} envDir - Path to the Conda environment.
+ * @param {string} [envType='conda'] - Environment type: 'conda' or 'venv'.
  * @returns {Promise<Array>} - List of installed packages.
  */
-async function getInstalledPackages(envDir) {
+async function getInstalledPackages(envDir, envType = 'conda') {
+  if (envType === 'venv') {
+    return getVenvInstalledPackages(envDir);
+  }
+
   return new Promise((resolve, reject) => {
     exec(`conda list -p ${envDir} --json`, (err, stdout) => {
       if (err) return reject(new Error('Failed to retrieve installed packages.'));
@@ -305,22 +344,66 @@ async function getInstalledPackages(envDir) {
 }
 
 /**
+ * Lists installed packages in the given venv environment.
+ *
+ * @param {string} envDir - Path to the venv environment.
+ * @returns {Promise<Array>} - List of installed packages.
+ */
+async function getVenvInstalledPackages(envDir) {
+  const env = environment({ envDir });
+  return new Promise((resolve, reject) => {
+    exec(`${env.pipBin} list --format=json`, (err, stdout) => {
+      if (err) return reject(new Error('Failed to retrieve installed packages.'));
+      try {
+        const packages = JSON.parse(stdout);
+        resolve(
+          packages.map((pkg) => ({
+            package: pkg.name,
+            version: pkg.version,
+            channel: 'pypi', // venv packages are always from PyPI
+          }))
+        );
+      } catch {
+        reject(new Error('Error parsing package list.'));
+      }
+    });
+  });
+}
+
+/**
  * Provides utilities for interacting with the environment.
  *
  * @param {Object} options - Configuration for the environment.
  * @param {string} options.envDir - Path to the environment.
+ * @param {string} [options.envType='conda'] - Environment type: 'conda' or 'venv'.
  * @returns {Object} - Utility functions for the environment.
  */
-function environment({ envDir }) {
+function environment({ envDir, envType = 'conda' }) {
   const isWindows = process.platform === 'win32';
+  const isVenv = envType === 'venv';
 
+  // Both conda and venv have the same structure for Python binary on Unix
+  // but different on Windows
   let pythonPath;
-  if (isWindows) pythonPath = join(envDir, 'python.exe');
-  else pythonPath = join(envDir, 'bin', 'python');
+  if (isWindows) {
+    // Windows paths differ between conda and venv
+    if (isVenv) {
+      pythonPath = join(envDir, 'Scripts', 'python.exe');
+    } else {
+      pythonPath = join(envDir, 'python.exe');
+    }
+  } else {
+    // Unix paths are the same for both
+    pythonPath = join(envDir, 'bin', 'python');
+  }
 
+  // Pip paths
   let pipPath;
-  if (isWindows) pipPath = join(envDir, 'Scripts', 'pip.exe');
-  else pipPath = join(envDir, 'bin', 'pip');
+  if (isWindows) {
+    pipPath = join(envDir, 'Scripts', 'pip.exe');
+  } else {
+    pipPath = join(envDir, 'bin', 'pip');
+  }
 
   return {
     envDir,
@@ -363,6 +446,66 @@ function environment({ envDir }) {
  * @param {string} version - The SemVer version string to convert.
  * @returns {string} - The pip-compatible version string.
  */
+
+/**
+ * Creates a Python virtual environment using venv.
+ *
+ * @param {string} envDir - Path where the environment should be created.
+ * @param {string} pythonVersion - Desired Python version.
+ * @returns {Promise<void>} - Resolves when environment is created.
+ */
+async function createVenvEnvironment(envDir, pythonVersion) {
+  // Find the appropriate Python binary based on version
+  const pythonBinary = await findPythonBinary(pythonVersion);
+
+  // Create the venv
+  await fnetShellFlow({
+    commands: [`${pythonBinary} -m venv ${envDir}`],
+    onError: 'stop',
+  });
+}
+
+/**
+ * Finds a Python binary that matches the requested version.
+ *
+ * @param {string} requestedVersion - Desired Python version.
+ * @returns {Promise<string>} - Path to the Python binary.
+ */
+async function findPythonBinary(requestedVersion) {
+  // Try common Python binary names based on the requested version
+  const possibleBinaries = [
+    `python${requestedVersion}`,
+    `python${requestedVersion.split('.')[0]}`,
+    'python3',
+    'python'
+  ];
+
+  for (const binary of possibleBinaries) {
+    try {
+      // Check if this binary exists and get its version
+      const versionOutput = await new Promise((resolve, reject) => {
+        exec(`${binary} --version`, (err, stdout, stderr) => {
+          if (err) reject(err);
+          else resolve(stdout || stderr);
+        });
+      });
+
+      const versionMatch = versionOutput.trim().match(/Python\s([\d.]+)/);
+      if (versionMatch) {
+        const actualVersion = versionMatch[1];
+        if (semver.satisfies(actualVersion, requestedVersion)) {
+          return binary;
+        }
+      }
+    } catch (err) {
+      // Binary doesn't exist or can't be executed, try the next one
+      continue;
+    }
+  }
+
+  throw new Error(`No Python binary found that satisfies version ${requestedVersion}`);
+}
+
 function semverToPip(version) {
   if (!version || typeof version !== "string" || version.trim() === "") {
     return ""; // Return empty string for undefined, null, or empty input

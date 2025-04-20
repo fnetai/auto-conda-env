@@ -35,7 +35,12 @@ properties:
     description: Strict channel matching for packages.
   envDir:
     type: string
-    description: Path to the dedicated Conda environment.
+    description: Path to the dedicated Python environment.
+  envType:
+    type: string
+    enum: ["conda", "venv"]
+    default: "conda"
+    description: Type of Python environment to create (conda or venv).
 required:
   - pythonVersion
   - packages
