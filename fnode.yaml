@@ -9,6 +9,5 @@ s::repo.url: https://gitlab.com/fnetai/auto-conda-env.git
 
 features:
   app: false
-  iife: false
   t::dev::s::cli.fargs.default: dev
   t::py::s::runtime.type: python
