@@ -97,9 +97,11 @@ async function handleStrictEnv(args) {
       // Create venv environment
       await createVenvEnvironment(envDir, pythonVersion);
     } else {
+      const condaBin = await findCondaBinary();
+
       // Create conda environment
       await fnetShellFlow({
-        commands: args.name ? [`conda create -y -n ${args.name} -p ${envDir} python=${pythonVersion}`] : [`conda create -y -p ${envDir} python=${pythonVersion}`],
+        commands: args.name ? [`${condaBin} create -y -n ${args.name} -p ${envDir} python=${pythonVersion}`] : [`${condaBin} create -y -p ${envDir} python=${pythonVersion}`],
         onError: 'stop',
       });
     }
@@ -142,7 +144,7 @@ async function handleStrictEnv(args) {
 }
 
 async function handleFlexibleEnv(args) {
-  const { pythonVersion="3.12", packages=[], defaultChannel = 'pypi', strictChannelMatch = false, envType = 'conda' } = args;
+  const { pythonVersion = "3.12", packages = [], defaultChannel = 'pypi', strictChannelMatch = false, envType = 'conda' } = args;
 
   if (!pythonVersion || !Array.isArray(packages)) {
     throw new Error("Invalid arguments: 'pythonVersion' and 'packages' are required.");
@@ -405,38 +407,58 @@ function environment({ envDir, envType = 'conda' }) {
     pipPath = join(envDir, 'bin', 'pip');
   }
 
+  const runFile = async (file, args = [], options = {}) => {
+    const cmd = `${pythonPath} ${file} ${args?.join(' ')}`;
+    return await fnetShellFlow({ commands: { steps: [cmd], ...options } });
+  }
+
+  const runCode = async (code, args = [], options = {}) => {
+    const { nanoid } = await import('nanoid');
+    const tempScript = join(os.tmpdir(), `${nanoid()}.py`);
+    writeFileSync(tempScript, code, 'utf-8');
+    try {
+      const cmd = `${pythonPath} ${tempScript} ${args?.join(' ')}`;
+      return await fnetShellFlow({ commands: { steps: [cmd], ...options } });
+    } finally {
+      rmSync(tempScript, { force: true });
+    }
+  }
+
+  const runPip = async (args = [], options = {}) => {
+    const cmd = `${pipPath} ${args?.join(' ')}`;
+    return await fnetShellFlow({ commands: { steps: [cmd], ...options } });
+  }
+
+  const runBin = async (bin, args = [], options = {}) => {
+    const binPath = join(envDir, isWindows ? 'Scripts' : 'bin', isWindows ? `${bin}.exe` : bin);
+    const cmd = `${binPath} ${args?.join(' ')}`;
+    return await fnetShellFlow({ commands: { steps: [cmd], ...options } });
+  }
+
+  const run = async ({ file, code, args, options } = {}) => {
+    if (file) {
+      return await runFile(file, args, options);
+    } else if (code) {
+      return await runCode(code, args, options);
+    } else {
+      throw new Error('Either file or code must be provided.');
+    }
+  }
+
   return {
     envDir,
     pythonBin: pythonPath,
     pipBin: pipPath,
+    // @ai: It uses current conda's env python bin to execute or run a python file or code snippet.
+    run,
     // @ai: It uses current conda's env python bin to execute or run a python file.
-    runFile: async (file, args = [], options = {}) => {
-      const cmd = `${pythonPath} ${file} ${args?.join(' ')}`;
-      return await fnetShellFlow({ commands: { steps: [cmd], ...options } });
-    },
+    runFile,
     // @ai: It uses current conda's env python bin to execute or run a python code snippet.
-    runCode: async (code, args = [], options = {}) => {
-      const { nanoid } = await import('nanoid');
-      const tempScript = join(os.tmpdir(), `${nanoid()}.py`);
-      writeFileSync(tempScript, code, 'utf-8');
-      try {
-        const cmd = `${pythonPath} ${tempScript} ${args?.join(' ')}`;
-        return await fnetShellFlow({ commands: { steps: [cmd], ...options } });
-      } finally {
-        rmSync(tempScript, { force: true });
-      }
-    },
+    runCode,
     // @ai: It uses current conda's env pip bin to execute or run a pip command.
-    runPip: async (args = [], options = {}) => {
-      const cmd = `${pipPath} ${args?.join(' ')}`;
-      return await fnetShellFlow({ commands: { steps: [cmd], ...options } })
-    },
+    runPip,
     // @ai: It uses current conda's env bin to execute or run a bin command.
-    runBin: async (bin, args = [], options = {}) => {
-      const binPath = join(envDir, isWindows ? 'Scripts' : 'bin', isWindows ? `${bin}.exe` : bin);
-      const cmd = `${binPath} ${args?.join(' ')}`;
-      return await fnetShellFlow({ commands: { steps: [cmd], ...options } });
-    },
+    runBin,
   };
 }
 
@@ -472,6 +494,8 @@ async function createVenvEnvironment(envDir, pythonVersion) {
  * @returns {Promise<string>} - Path to the Python binary.
  */
 async function findPythonBinary(requestedVersion) {
+  if (process.env.PYTHON_BIN) return process.env.PYTHON_BIN;
+
   // Try common Python binary names based on the requested version
   const possibleBinaries = [
     `python${requestedVersion}`,
@@ -504,6 +528,30 @@ async function findPythonBinary(requestedVersion) {
   }
 
   throw new Error(`No Python binary found that satisfies version ${requestedVersion}`);
+}
+async function findCondaBinary() {
+  if (process.env.CONDA_BIN) return process.env.CONDA_BIN;
+
+  const possibleBinaries = [
+    'conda',
+    'mamba',
+  ];
+
+  for (const binary of possibleBinaries) {
+    try {
+      await new Promise((resolve, reject) => {
+        exec(`${binary} --version`, (err, stdout, stderr) => {
+          if (err) reject(err);
+          else resolve(stdout || stderr);
+        });
+      });
+      return binary;
+    } catch (err) {
+      continue;
+    }
+  }
+
+  throw new Error(`No conda binary found.`);
 }
 
 function semverToPip(version) {
