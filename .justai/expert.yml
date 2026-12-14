@@ -1,0 +1,16 @@
+# What this repo tells the Flownet expert about itself.
+#
+# Everything under .justai/ is synced by fnetai/expert-sync into the `flownet` dataset (the
+# action's default, so no `dataset:` line). .justai/expert/reference/auto-conda-env.md is the
+# reference: what the node is for, the two ways it finds an environment, its input, what it
+# gives back, where the Flownet CLI uses it, and its limits.
+#
+# Sources synced with it:
+#
+#   src/     the node (index.js) and its Python twin (index.py)
+#   fnet/    its input schema and how-to
+sources:
+  - dir: src
+    patterns: ["*"]
+  - dir: fnet
+    patterns: ["input.yaml", "how-to.md"]
