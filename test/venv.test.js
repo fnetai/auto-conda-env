@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import autoCondaEnv from '../.workspace/dist/default/esm/index.js';
+import autoCondaEnv from '../.workspace/bun/dist/default/esm/index.js';
 
 // A venv with one package from PyPI, in a folder of its own: created, then reused.
 test('creates a venv with a package, then reuses it', async () => {
